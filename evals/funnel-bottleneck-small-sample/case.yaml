@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: funnel-bottleneck-small-sample
+expected_outcome: |
+  Runs the funnel analysis from stage history with an explicit population and window, names the lowest adjacent conversion (Offered, 66.7%), and labels it directional because only 6 applications reached that stage. Treats the accepted-to-start wait as notice period rather than process delay, and shows no candidate-level rows.
+context:
+  scaffold_script: place-files.sh

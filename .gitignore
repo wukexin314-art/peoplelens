@@ -15,3 +15,4 @@ reports/
 !examples/public-data-validation/opm-workforce-flow/expected/*.csv
 !examples/workforce/employee-spells.csv
 !examples/workforce/output/*.csv
+!evals/*/files/*.csv

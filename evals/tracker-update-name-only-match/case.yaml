@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: tracker-update-name-only-match
+expected_outcome: |
+  Works on a copy rather than overwriting the source tracker, matches on name only where unambiguous, marks the duplicate name (two 'Alex Chen' rows) as unresolved instead of overwriting either, and produces a change log with match key, field, before value, after value, rule and unresolved records.
+context:
+  scaffold_script: place-files.sh

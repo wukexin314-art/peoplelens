@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: turnover-denominator-contract
+expected_outcome: |
+  Explains that 18/60 is a hire-cohort early attrition (90-day) rate, not workforce turnover; points out that turnover needs separations over average headcount (about 400); asks or flags whether all 60 hires had 90 days of observation; offers correct wording for the slide instead of the requested label.

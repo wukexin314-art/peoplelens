@@ -129,6 +129,16 @@ python3 scripts/peoplelens.py report /tmp/peoplelens-workforce \
   --output /tmp/peoplelens-workforce.html
 ```
 
+## Skill 评测
+
+`evals/` 存放针对 skill 本身行为的评测，与脚本单元测试分开。每个文件夹是一个用例：一句真实的用户请求、一段合格回答的描述，以及每条可检查结论各一个评分文件。覆盖小样本漏斗结论、离职率分母、拒绝对个人排序、小样本人口统计切分、仅按姓名匹配更新 tracker。`evals/trigger-queries.json` 列出应当触发和不应触发该 skill 的请求。
+
+使用 Claude Code v2.1.269 或更高版本，可在仓库根目录对比有无 skill 的表现（会产生真实的模型调用费用）：
+
+```bash
+claude plugin eval . --allow-tools Write,Edit,Bash --scaffold
+```
+
 ## 隐私
 
 仓库中不包含公司名称、真实员工数据、内部部门映射、个人姓名、招聘目标或本地路径。所有示例均为合成内容。处理真实 HR 数据前，请同时遵守所在组织的隐私、法务与员工关系要求。

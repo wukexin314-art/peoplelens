@@ -174,6 +174,16 @@ python3 -m pip install -r requirements-parquet.txt
 python3 -m unittest discover -s tests
 ```
 
+## Skill evals
+
+`evals/` holds behavior tests for the skill itself, separate from the script unit tests. Each folder is one case: a realistic prompt, a description of a good answer and one grader file per checkable statement. They cover funnel conclusions on small samples, the turnover denominator, refusing to rank individuals, small-cell demographic cuts and name-only tracker updates. `evals/trigger-queries.json` lists prompts that should and should not activate the skill.
+
+With Claude Code v2.1.269 or later, run them with and without the skill from the repository root. These are real, billed model runs:
+
+```bash
+claude plugin eval . --allow-tools Write,Edit,Bash --scaffold
+```
+
 ## Privacy
 
 No company data, employee records, internal mappings, personal names, targets, or local file paths are included. All examples are synthetic. Review your organization's privacy, legal, and works-council requirements before using real HR data.

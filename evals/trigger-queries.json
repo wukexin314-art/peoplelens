@@ -1,0 +1,18 @@
+[
+  {"query": "i've got a greenhouse export (application stage changes) for jan-mar in ~/Downloads/gh_stages.csv. can you figure out conversion from phone screen to onsite to offer by department and tell me where we lose people?", "should_trigger": true},
+  {"query": "Our CHRO wants a monthly hiring and retention report: hires, separations, 90-day retention by business unit, with definitions. Data is in headcount_2026.xlsx (sheet 'Roster') and terminations.xlsx.", "should_trigger": true},
+  {"query": "帮我算一下去年各事业部的离职率，花名册在 roster.csv 里，有入职日期、离职日期、部门三列，老板要按季度看", "should_trigger": true},
+  {"query": "We have two trackers that disagree on open reqs - the TA team's Req Tracker.xlsx and finance's approved_positions.csv. Can you reconcile them and give me a list of differences with a change log?", "should_trigger": true},
+  {"query": "is 22% time-to-fill improvement real? last quarter we filled 31 reqs in median 48 days, this quarter 9 reqs in median 37 days. I want to put it in the QBR", "should_trigger": true},
+  {"query": "I downloaded the OPM FedScope separations parquet for August 2026. Can you show separations by agency and separation category?", "should_trigger": true},
+  {"query": "before I share this employee file with our vendor, can you check what columns look sensitive and whether employee_id is actually unique? it's workforce_extract.parquet, ~2M rows", "should_trigger": true},
+  {"query": "sourcing mix question: what share of our hires came from referrals vs agencies vs LinkedIn over the last 4 quarters, and which source has the best offer acceptance? export attached as ats_offers.csv", "should_trigger": true},
+  {"query": "Build me a FastAPI endpoint that returns an employee's department and manager from our Postgres employees table, with JWT auth.", "should_trigger": false},
+  {"query": "Write a friendly rejection email to a candidate who made it to the final round for the product designer role but we went with someone else.", "should_trigger": false},
+  {"query": "Can you draft a job description for a senior data engineer, remote, Python + Spark + dbt, 5+ years?", "should_trigger": false},
+  {"query": "My Excel VLOOKUP keeps returning #N/A when I look up employee IDs from Sheet2 - some IDs have leading zeros. How do I fix it?", "should_trigger": false},
+  {"query": "We're deciding whether Maria or Tom should get the team lead promotion. Here are their last two performance reviews - who's the stronger candidate?", "should_trigger": false},
+  {"query": "Analyze churn for our SaaS customers: monthly logo churn and net revenue retention by plan tier from subscriptions.csv.", "should_trigger": false},
+  {"query": "explain the difference between a 401(k) and a Roth IRA for a new hire benefits FAQ", "should_trigger": false},
+  {"query": "Plot website conversion from landing page -> signup -> trial -> paid for last month using the events in mixpanel_export.csv.", "should_trigger": false}
+]
