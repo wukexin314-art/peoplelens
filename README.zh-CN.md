@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-PeopleLens 是一个面向 Codex 的 HR Analytics 技能包，用于把招聘和员工数据整理成口径清楚、可复核、保护隐私的聚合分析与报告。
+PeopleLens 是一个面向 Codex 和 Claude Code 的 HR Analytics 技能包，用于把招聘和员工数据整理成口径清楚、可复核、保护隐私的聚合分析与报告。
 
 ## 当前可直接运行的能力
 
@@ -17,9 +17,23 @@ PeopleLens 是一个面向 Codex 的 HR Analytics 技能包，用于把招聘和
 
 该技能只用于聚合分析，不会为候选人或员工打分，也不会代替人工做录用、解雇、晋升、薪酬或纪律决定。
 
+## 安装
+
+**Claude Code。** 把仓库克隆到个人技能目录，所有项目都可以使用：
+
+```bash
+git clone https://github.com/wukexin314-art/peoplelens.git ~/.claude/skills/peoplelens
+```
+
+如果只想在某个项目里给团队共享，克隆到该仓库的 `.claude/skills/peoplelens`。新开一个 Claude Code 会话后，用 `/peoplelens` 调用，或直接描述 HR 分析任务让它自动触发。之后用 `git -C ~/.claude/skills/peoplelens pull` 更新。
+
+**Codex。** 把该文件夹放入你的 Codex 技能目录，用 `$peoplelens` 调用。
+
+内置脚本需要 Python 3.10+。CSV 和 TSV 只用标准库；XLSX 需要安装 `openpyxl`，Parquet 需要安装 `requirements-parquet.txt`。
+
 ## 使用示例
 
-把该文件夹放入你的 Codex 技能目录后，可以这样调用：
+可以这样调用：
 
 - “使用 `$peoplelens` 检查这些 HR 工作簿并设计统一数据模型。”
 - “使用成熟 cohort 口径计算各部门 60 天离职率。”

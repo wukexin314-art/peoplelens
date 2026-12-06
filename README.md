@@ -1,6 +1,6 @@
 # PeopleLens
 
-A privacy-aware Codex skill for recruiting and workforce analytics.
+A privacy-aware Codex and Claude Code skill for recruiting and workforce analytics.
 
 [简体中文](README.zh-CN.md)
 
@@ -19,9 +19,23 @@ The skill also provides governed methods for requisitions, hiring plans, mobilit
 
 The skill is designed for aggregate analysis. It does **not** rank candidates or employees and does not make individual employment decisions.
 
+## Install
+
+**Claude Code.** Clone the repository into your personal skills directory so it is available in every project:
+
+```bash
+git clone https://github.com/wukexin314-art/peoplelens.git ~/.claude/skills/peoplelens
+```
+
+To share it with one project's team instead, clone it into `.claude/skills/peoplelens` inside that repository. Start a new Claude Code session, then invoke it with `/peoplelens` or simply describe an HR analytics task. Update later with `git -C ~/.claude/skills/peoplelens pull`.
+
+**Codex.** Place this folder in a location your Codex setup uses for skills and invoke it with `$peoplelens`.
+
+The bundled scripts need Python 3.10+. CSV and TSV work with the standard library; install `openpyxl` for XLSX and `requirements-parquet.txt` for Parquet.
+
 ## Use
 
-Place this folder in a location your Codex setup uses for skills, then invoke `$peoplelens` with a request such as:
+Invoke the skill with a request such as:
 
 - “Audit these HR workbooks and propose a canonical data model.”
 - “Calculate 60-day attrition by business unit using mature cohorts.”
