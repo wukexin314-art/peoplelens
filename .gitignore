@@ -16,3 +16,4 @@ reports/
 !examples/workforce/employee-spells.csv
 !examples/workforce/output/*.csv
 !evals/*/files/*.csv
+evals/results/

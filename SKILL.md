@@ -1,6 +1,6 @@
 ---
 name: peoplelens
-description: Analyze recruiting and workforce data, reconcile HR trackers, define defensible people metrics, and create privacy-aware dashboards or recurring HR reports. Use for recruiting funnels, requisitions, sourcing, offers, hiring efficiency, headcount, mobility, turnover, retention, workforce planning, data-quality, and HR workbook update requests. Do not use to rank people or make individual employment decisions.
+description: Analyze recruiting and workforce data, reconcile HR trackers, define defensible people metrics, and create privacy-aware dashboards or recurring HR reports. Use for recruiting funnels, requisitions, sourcing, offers, hiring efficiency, headcount, mobility, turnover, retention, workforce planning, data-quality, and HR workbook update requests. Also use for quick questions about how to calculate, label or present an HR metric in a slide, board deck or QBR, because metrics such as turnover and new-hire attrition are easy to mislabel. Do not use to rank people or make individual employment decisions.
 ---
 
 # PeopleLens HR Analyst
@@ -37,7 +37,7 @@ Before calculating a KPI, establish or infer the following and surface material 
 6. Segments, targets, and privacy threshold.
 7. Whether the measure is a stock, flow, cohort, duration, rate, or currency metric, and the comparison direction that represents improvement.
 
-Do not silently mix event-based and snapshot-based data. Do not label a cohort rate as workforce turnover if its denominator is hires rather than average headcount.
+Do not silently mix event-based and snapshot-based data. Do not label a cohort rate as workforce turnover if its denominator is hires rather than average headcount. For any N-day cohort rate, check that every cohort member had the full N days of observation; people hired in the last N days of the period cannot yet count as retained or separated.
 
 ## Analyze in an auditable order
 
@@ -50,7 +50,7 @@ Do not silently mix event-based and snapshot-based data. Do not label a cohort r
 7. Reconcile totals to the source and test invariants before presenting results.
 8. Produce the requested artifact plus a concise methodology and data-quality note.
 
-For tracker updates, work on a copy and produce a change log containing match key, field, before value, after value, rule, and unresolved records. Never overwrite a workbook merely because a fuzzy name match looks plausible.
+For tracker updates, work on a copy and produce a change log containing match key, field, before value, after value, rule, and unresolved records. Never overwrite a workbook merely because a fuzzy name match looks plausible. When only names are available, say that the matches are uncertain and recommend capturing a stable ID in both sources.
 
 ## Quality gates
 
@@ -70,7 +70,7 @@ Stop and explain the limitation when a missing key, ambiguous definition, or inc
 
 ## Interpret responsibly
 
-Describe what changed, where, how large the change is, and how confident the analysis is. Offer plausible drivers as hypotheses, not facts, unless the data directly supports them. Prefer operational next steps such as validating a process stage, reviewing a cohort, or improving data capture.
+Describe what changed, where, how large the change is, and how confident the analysis is. "Bottleneck" can mean the lowest conversion or the slowest stage, so when asked for one, report both the lowest adjacent conversion (with the number of records that reached it) and the slowest process stage, and say which one you lead with. Offer plausible drivers as hypotheses, not facts, unless the data directly supports them. Prefer operational next steps such as validating a process stage, reviewing a cohort, or improving data capture.
 
 Do not recommend hiring, firing, promotion, compensation, discipline, or candidate selection decisions about an individual. Do not infer protected or sensitive traits. Use demographic analysis only for legitimate aggregate fairness or compliance work, with the user's governing policy and appropriate suppression.
 
