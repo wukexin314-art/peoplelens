@@ -45,6 +45,18 @@ Invoke the skill with a request such as:
 
 The skill can also be selected automatically for relevant HR analytics requests.
 
+### When to invoke `/peoplelens` explicitly
+
+Requests that come with data files, such as analyzing an export or updating a tracker, usually pick up the skill on their own. Short questions with a few numbers typed inline often do not: the model answers them directly and skips the skill's metric rules. In trigger tests, prompts like these loaded the skill only 0–33% of the time. Start them with `/peoplelens` (or `$peoplelens` in Codex) when:
+
+- you are about to put a turnover, attrition, retention or time-to-fill figure on a slide, board deck or QBR, so the label must match the denominator (turnover uses average headcount, new-hire attrition uses a hire cohort);
+- an N-day rate (30/60/90-day attrition) includes people hired too recently to have been observed for N days;
+- you compare periods, sources or teams where some groups have small counts (for example fewer than 30 records), so the difference may be noise;
+- you plan to show a demographic or small-team cut, where cells under 5 must be suppressed and must not be recoverable from totals;
+- you reconcile two trackers or lists by name only.
+
+Example: `/peoplelens We hired 60 people last year and 18 left within 90 days, but 14 started in the last 6 weeks. What is our real 90-day attrition?`
+
 Use the unified command-line entry point for deterministic workflows:
 
 ```bash
