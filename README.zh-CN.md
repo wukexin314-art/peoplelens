@@ -27,6 +27,14 @@ git clone https://github.com/wukexin314-art/peoplelens.git ~/.claude/skills/peop
 
 如果只想在某个项目里给团队共享，克隆到该仓库的 `.claude/skills/peoplelens`。新开一个 Claude Code 会话后，用 `/peoplelens` 调用，或直接描述 HR 分析任务让它自动触发。之后用 `git -C ~/.claude/skills/peoplelens pull` 更新。
 
+上面的克隆命令安装的是 `main` 上的最新版。如果想固定在某个版本，克隆对应的版本标签：
+
+```bash
+git clone --branch v0.1.0 https://github.com/wukexin314-art/peoplelens.git ~/.claude/skills/peoplelens
+```
+
+固定版本不能用 `git pull` 更新。要换到其他版本，先运行 `git -C ~/.claude/skills/peoplelens fetch --tags`，再运行 `git -C ~/.claude/skills/peoplelens checkout <标签>`。
+
 **Codex。** 把该文件夹放入你的 Codex 技能目录，用 `$peoplelens` 调用。
 
 内置脚本需要 Python 3.10+。CSV 和 TSV 只用标准库；XLSX 需要安装 `openpyxl`，Parquet 需要安装 `requirements-parquet.txt`。

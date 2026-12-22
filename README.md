@@ -29,6 +29,14 @@ git clone https://github.com/wukexin314-art/peoplelens.git ~/.claude/skills/peop
 
 To share it with one project's team instead, clone it into `.claude/skills/peoplelens` inside that repository. Start a new Claude Code session, then invoke it with `/peoplelens` or simply describe an HR analytics task. Update later with `git -C ~/.claude/skills/peoplelens pull`.
 
+The clone command above installs the latest `main`. To stay on a fixed version instead, clone a release tag:
+
+```bash
+git clone --branch v0.1.0 https://github.com/wukexin314-art/peoplelens.git ~/.claude/skills/peoplelens
+```
+
+A pinned copy does not update with `git pull`. To move to another release, run `git -C ~/.claude/skills/peoplelens fetch --tags`, then `git -C ~/.claude/skills/peoplelens checkout <tag>`.
+
 **Codex.** Place this folder in a location your Codex setup uses for skills and invoke it with `$peoplelens`.
 
 The bundled scripts need Python 3.10+. CSV and TSV work with the standard library; install `openpyxl` for XLSX and `requirements-parquet.txt` for Parquet.
