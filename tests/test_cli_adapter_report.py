@@ -103,6 +103,8 @@ class CliAdapterReportTest(unittest.TestCase):
         self.assertIn("Cohort retention", document)
         self.assertIn("Breakdown protected", document)
         self.assertNotIn("23.5%", document)
+        self.assertIn("Approximate average headcount · n=8.5, directional", document)
+        self.assertIn("Mature hire cohort · n=2, directional", document)
         self.assertNotIn("<script", document)
 
     def test_unified_cli_help(self) -> None:

@@ -26,7 +26,7 @@ python3 scripts/analyze_opm_workforce_flow.py \
   --output-dir /tmp/peoplelens-opm-output
 ```
 
-Review `data_quality.csv` before using the results. `outside_period` is expected when a monthly delivery contains late-reported actions from earlier effective months. Segment results use a minimum cell size of 5 by default and apply complementary suppression when only one small group would otherwise be recoverable.
+Review `data_quality.csv` before using the results. `outside_period` is expected when a monthly delivery contains late-reported actions from earlier effective months. Segment results use a minimum cell size of 5 by default and hide further groups until the hidden ones cannot be recovered by subtracting visible rows from the monthly totals.
 
 ## Interpretation
 

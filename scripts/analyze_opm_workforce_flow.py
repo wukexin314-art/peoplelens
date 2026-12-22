@@ -133,6 +133,23 @@ def consume_file(
     }
 
 
+def hide_recoverable_groups(groups: list[dict[str, Any]], fields: tuple[str, ...], minimum: int) -> None:
+    """Hide further groups until subtracting visible rows from public totals no longer yields a small cell."""
+    while True:
+        hidden = [group for group in groups if group["suppression_reason"]]
+        visible = [group for group in groups if not group["suppression_reason"]]
+        if not hidden or not visible:
+            return
+        exposed = [field for field in fields if 0 < sum(group[field] for group in hidden) < minimum]
+        candidates = [group for group in visible if any(group[field] for field in exposed)]
+        if not candidates:
+            # The remaining hidden sums equal the public totals, so only a lone hidden group is still identifiable.
+            if len(hidden) > 1:
+                return
+            candidates = visible
+        min(candidates, key=lambda group: sum(group[field] for field in fields))["suppression_reason"] = "complementary"
+
+
 def analyze(
     accessions_path: Path,
     separations_path: Path,
@@ -226,13 +243,7 @@ def analyze(
                     "suppression_reason": "small_cell" if small else "",
                 }
             )
-        suppressed = [group for group in groups if group["suppression_reason"]]
-        if len(suppressed) == 1 and len(groups) > 1:
-            secondary = min(
-                (group for group in groups if not group["suppression_reason"]),
-                key=lambda group: group["accessions"] + group["separations"],
-            )
-            secondary["suppression_reason"] = "complementary"
+        hide_recoverable_groups(groups, ("accessions", "separations"), minimum_cell_size)
         for group in groups:
             hidden = bool(group["suppression_reason"])
             segment_rows.append(

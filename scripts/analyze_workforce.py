@@ -114,6 +114,31 @@ def should_suppress(values: Iterable[float], minimum: int) -> bool:
     return any(0 < value < minimum for value in values)
 
 
+def hide_recoverable_groups(groups: list[dict[str, Any]], fields: tuple[str, ...], minimum: int) -> None:
+    """Hide further groups until subtracting visible rows from public totals no longer yields a small cell."""
+    while True:
+        hidden = [group for group in groups if group["suppression_reason"]]
+        visible = [group for group in groups if not group["suppression_reason"]]
+        if not hidden or not visible:
+            return
+        exposed = [field for field in fields if 0 < sum(group[field] for group in hidden) < minimum]
+        candidates = [group for group in visible if any(group[field] for field in exposed)]
+        if not candidates:
+            # The remaining hidden sums equal the public totals, so only a lone hidden group is still identifiable.
+            if len(hidden) > 1:
+                return
+            candidates = visible
+        min(candidates, key=lambda group: sum(group[field] for field in fields))["suppression_reason"] = "complementary"
+
+
+# shortcut: fixed rule-of-thumb threshold, make it configurable if a team's policy differs.
+DIRECTIONAL_SAMPLE_SIZE = 30
+
+
+def directional_note(size: float, population: str) -> str:
+    return f" Treat this as directional: fewer than {DIRECTIONAL_SAMPLE_SIZE} {population}." if 0 < size < DIRECTIONAL_SAMPLE_SIZE else ""
+
+
 def validate_settings(settings: dict[str, Any], headers: list[str]) -> dict[str, Any]:
     columns = settings.get("columns")
     if not isinstance(columns, dict):
@@ -233,6 +258,18 @@ def analyze(
     involuntary = sum(spell["separation_type"].casefold() in involuntary_values for spell in separations)
     unclassified = len(separations) - voluntary - involuntary
 
+    separation_counts = Counter(spell["separation_type"] for spell in separations)
+    separation_groups = [
+        {
+            "value": value,
+            "count": count,
+            "suppression_reason": "small_cell" if 0 < count < dates["minimum"] else "",
+        }
+        for value, count in sorted(separation_counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
+    hide_recoverable_groups(separation_groups, ("count",), dates["minimum"])
+    composition_protected = any(group["suppression_reason"] for group in separation_groups)
+
     mature_cutoff = dates["as_of"] - dt.timedelta(days=dates["early_days"])
     hire_cohort = hires
     mature_hires = [spell for spell in hire_cohort if spell["hire_date"] <= mature_cutoff]
@@ -266,12 +303,17 @@ def analyze(
             "period_start": dates["period_start"].isoformat(),
             "period_end": dates["period_end"].isoformat(),
             "as_of_date": dates["as_of"].isoformat(),
+            "suppressed": "false",
         }
         for name, value, numerator, denominator in metrics
     ]
+    if composition_protected:
+        for row in metric_rows:
+            if row["metric_name"] in {"voluntary_turnover_rate", "involuntary_turnover_rate"}:
+                row.update(value="", numerator="", denominator="", suppressed="true")
     write_csv(
         write_dir / "workforce_metrics.csv",
-        ["metric_name", "value", "numerator", "denominator", "period_start", "period_end", "as_of_date"],
+        ["metric_name", "value", "numerator", "denominator", "period_start", "period_end", "as_of_date", "suppressed"],
         metric_rows,
     )
 
@@ -299,11 +341,7 @@ def analyze(
                     ) else "",
                 }
             )
-        suppressed = [group for group in groups if group["suppression_reason"]]
-        if len(suppressed) == 1 and len(groups) > 1:
-            visible = [group for group in groups if not group["suppression_reason"]]
-            if visible:
-                min(visible, key=lambda group: group["opening"] + group["closing"])["suppression_reason"] = "complementary"
+        hide_recoverable_groups(groups, ("opening", "closing", "hires", "separations"), dates["minimum"])
         for group in groups:
             hidden = bool(group["suppression_reason"])
             segment_rows.append(
@@ -326,20 +364,6 @@ def analyze(
         segment_rows,
     )
 
-    separation_counts = Counter(spell["separation_type"] for spell in separations)
-    separation_groups = [
-        {
-            "value": value,
-            "count": count,
-            "suppression_reason": "small_cell" if 0 < count < dates["minimum"] else "",
-        }
-        for value, count in sorted(separation_counts.items(), key=lambda item: (-item[1], item[0]))
-    ]
-    suppressed_separations = [group for group in separation_groups if group["suppression_reason"]]
-    if len(suppressed_separations) == 1 and len(separation_groups) > 1:
-        visible = [group for group in separation_groups if not group["suppression_reason"]]
-        if visible:
-            min(visible, key=lambda group: group["count"])["suppression_reason"] = "complementary"
     separation_rows = []
     for group in separation_groups:
         hidden = bool(group["suppression_reason"])
@@ -381,7 +405,7 @@ def analyze(
         {"severity": "warning", "check": "future_hire_date", "count": issues["future_hire_date"], "detail": "Rows with hire dates after as_of_date were excluded."},
         {"severity": "warning", "check": "future_separation_date", "count": issues["future_separation_date"], "detail": "Future separations were treated as not yet separated."},
         {"severity": "warning", "check": "invalid_fte", "count": issues["invalid_fte"], "detail": "Invalid FTE values were excluded from FTE totals."},
-        {"severity": "info", "check": "unclassified_separations", "count": unclassified, "detail": "Period separations not mapped to configured voluntary or involuntary values."},
+        {"severity": "info", "check": "unclassified_separations", "count": "" if composition_protected and unclassified else unclassified, "detail": "Period separations not mapped to configured voluntary or involuntary values. Blank means present, but the count is protected."},
     ]
     write_csv(write_dir / "data_quality.csv", ["severity", "check", "count", "detail"], quality_rows)
 
@@ -399,9 +423,9 @@ def analyze(
         "",
         f"- Reporting period: {dates['period_start'].isoformat()} to {dates['period_end'].isoformat()}",
         f"- Opening headcount: {len(opening):,}; closing headcount: {len(closing):,}; net change: {net_change:+,}",
-        f"- Hires: {len(hires):,}; separations: {len(separations):,}; turnover rate: {format_rate(len(separations), average_headcount) or 'N/A'}",
+        f"- Hires: {len(hires):,}; separations: {len(separations):,}; turnover rate: {format_rate(len(separations), average_headcount) or 'N/A'}.{directional_note(average_headcount, 'employees on average')}",
         f"- Closing FTE: {sum(spell['fte'] for spell in closing):,.2f}",
-        f"- {dates['early_days']}-day mature hire cohort: {len(mature_hires):,}; early separations: {len(early_separations):,}; retention: {format_rate(len(mature_hires) - len(early_separations), len(mature_hires)) or 'N/A'}",
+        f"- {dates['early_days']}-day mature hire cohort: {len(mature_hires):,}; early separations: {len(early_separations):,}; retention: {format_rate(len(mature_hires) - len(early_separations), len(mature_hires)) or 'N/A'}.{directional_note(len(mature_hires), 'mature hires')}",
         f"- Source rows: {len(source_rows):,}; valid employment spells: {len(spells):,}",
         "",
         "Turnover uses the mean of opening and closing headcount as an approximation. Segment metrics use the segment value stored on each employment-spell row and do not reconstruct effective-dated organizational movement.",

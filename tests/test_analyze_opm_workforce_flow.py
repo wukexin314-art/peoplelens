@@ -77,6 +77,28 @@ class OpmWorkforceFlowTest(unittest.TestCase):
             {"small_cell", "complementary"},
         )
 
+    def test_hidden_segments_cannot_be_recovered_from_monthly_totals(self) -> None:
+        departments = ["Big", "Mid", "Tiny 1", "Tiny 2"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for kind, counts in (("accession", ["50", "20", "1", "2"]), ("separation", ["50", "20", "0", "0"])):
+                pq.write_table(
+                    pa.table(
+                        {
+                            "count": counts,
+                            "personnel_action_effective_date_yyyymm": ["202608"] * 4,
+                            f"{kind}_category": ["ANY"] * 4,
+                            "department": departments,
+                        }
+                    ),
+                    root / f"{kind}.parquet",
+                )
+            output = root / "output"
+            MODULE.analyze(root / "accession.parquet", root / "separation.parquet", output, start_month="2026-08", end_month="2026-08")
+            segments = self.read_rows(output / "segment_summary.csv")
+        # The tiny departments total 3 accessions, so a larger one must be hidden with them.
+        self.assertEqual([row["value"] for row in segments if row["suppressed"] == "false"], ["Big"])
+
 
 if __name__ == "__main__":
     unittest.main()

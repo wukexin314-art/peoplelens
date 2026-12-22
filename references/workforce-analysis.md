@@ -8,7 +8,7 @@ python3 scripts/analyze_workforce.py INPUT.csv \
   --output-dir OUTPUT_DIR
 ```
 
-The analyzer calculates opening and closing headcount, period hires and separations, net change, headcount growth, approximate turnover, closing FTE, separation mix, and mature-cohort early attrition and retention. It produces aggregate-only segment results with small-cell and complementary suppression.
+The analyzer calculates opening and closing headcount, period hires and separations, net change, headcount growth, approximate turnover, closing FTE, separation mix, and mature-cohort early attrition and retention. It produces aggregate-only segment results with small-cell and complementary suppression. When any separation type is protected, voluntary and involuntary turnover are blank in every output. Rates based on fewer than 30 employees or mature hires are labeled directional.
 
 Opening headcount is measured on the day before `period_start`; closing headcount is measured on `period_end`. Turnover uses period separations divided by `(opening headcount + closing headcount) / 2` and labels that denominator as an approximation. Use regular snapshots instead when available.
 

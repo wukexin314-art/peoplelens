@@ -11,7 +11,7 @@
     "employment_type"
   ],
   "minimum_cell_size": 5,
-  "generated_at_utc": "2026-11-15T05:56:27.992024+00:00",
+  "generated_at_utc": "2026-12-22T19:26:26.875555+00:00",
   "output_files": [
     "workforce_metrics.csv",
     "segment_summary.csv",

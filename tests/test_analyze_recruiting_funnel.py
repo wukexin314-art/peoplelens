@@ -205,6 +205,27 @@ class RecruitingFunnelTest(unittest.TestCase):
             {"small_cell", "complementary"},
         )
 
+    def test_hidden_segments_cannot_be_recovered_from_public_totals(self) -> None:
+        settings = self.settings()
+        settings["cohort"] = {"minimum_followup_days": 0}
+        settings["segments"] = ["source"]
+
+        def visible_sources(groups: dict[str, tuple[int, int]]) -> set[str]:
+            rows = []
+            for source, (applied, started) in groups.items():
+                for index in range(applied):
+                    row = {"application_id": f"{source}{index}", "stage": "Applied", "stage_entered_at": "2026-01-01", "source": source}
+                    rows.append(row)
+                    if index < started:
+                        rows.append(dict(row, stage="Started", stage_entered_at="2026-01-10"))
+            _, output = self.run_rows(rows, settings)
+            return {row["value"] for row in self.read_rows(output / "segment_summary.csv") if row["suppressed"] == "false"}
+
+        # Two tiny sources total 3, so a larger one must be hidden with them.
+        self.assertEqual(visible_sources({"Big": (50, 0), "Mid": (20, 0), "Tiny1": (1, 0), "Tiny2": (2, 0)}), {"Big"})
+        # A source without starts is no cover for one with 2 starts.
+        self.assertEqual(visible_sources({"Big": (50, 20), "NoStarts": (10, 0), "FewStarts": (12, 2)}), {"NoStarts"})
+
     def test_cohort_window_and_maturity(self) -> None:
         settings = self.settings()
         settings["cohort"] = {

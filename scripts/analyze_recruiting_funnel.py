@@ -233,6 +233,23 @@ def suppress_small_cell(denominator: int, numerator: int, minimum: int) -> bool:
     )
 
 
+def hide_recoverable_groups(groups: list[dict[str, Any]], fields: tuple[str, ...], minimum: int) -> None:
+    """Hide further groups until subtracting visible rows from public totals no longer yields a small cell."""
+    while True:
+        hidden = [group for group in groups if group["suppression_reason"]]
+        visible = [group for group in groups if not group["suppression_reason"]]
+        if not hidden or not visible:
+            return
+        exposed = [field for field in fields if 0 < sum(group[field] for group in hidden) < minimum]
+        candidates = [group for group in visible if any(group[field] for field in exposed)]
+        if not candidates:
+            # The remaining hidden sums equal the public totals, so only a lone hidden group is still identifiable.
+            if len(hidden) > 1:
+                return
+            candidates = visible
+        min(candidates, key=lambda group: sum(group[field] for field in fields))["suppression_reason"] = "complementary"
+
+
 # shortcut: fixed rule-of-thumb threshold, make it configurable if a team's policy differs.
 DIRECTIONAL_SAMPLE_SIZE = 30
 
@@ -535,6 +552,7 @@ def analyze(
                     "value": value,
                     "denominator": denominator,
                     "numerator": numerator,
+                    "remainder": denominator - numerator,
                     "suppression_reason": (
                         "small_cell"
                         if suppress_small_cell(
@@ -544,15 +562,7 @@ def analyze(
                     ),
                 }
             )
-        suppressed_groups = [
-            group for group in group_metrics if group["suppression_reason"]
-        ]
-        if len(suppressed_groups) == 1 and len(group_metrics) > 1:
-            secondary = min(
-                (group for group in group_metrics if not group["suppression_reason"]),
-                key=lambda group: group["denominator"],
-            )
-            secondary["suppression_reason"] = "complementary"
+        hide_recoverable_groups(group_metrics, ("denominator", "numerator", "remainder"), minimum_cell_size)
         for group in group_metrics:
             denominator = group["denominator"]
             numerator = group["numerator"]

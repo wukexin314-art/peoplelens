@@ -21,7 +21,7 @@ For a Greenhouse Analytics export based on the [**Application stage changes** su
 
 The normalized CSV is still row-level recruiting data. Keep it in an approved local location, apply the organization's retention policy, and publish only the aggregate analyzer outputs.
 
-Configure `cohort.start_date`, `cohort.end_date`, and `cohort.minimum_followup_days` for entry-cohort analysis. Funnel rates use only mature applications entering at the first configured stage. Backlog uses all eligible cohort applications as of the configured timestamp. Use `minimum_cell_size` (default `5`) to suppress small segment denominators, numerators, and complementary cells.
+Configure `cohort.start_date`, `cohort.end_date`, and `cohort.minimum_followup_days` for entry-cohort analysis. Funnel rates use only mature applications entering at the first configured stage. Backlog uses all eligible cohort applications as of the configured timestamp. Use `minimum_cell_size` (default `5`) to suppress small segment denominators, numerators, and complementary cells. Further segments are hidden until the hidden ones cannot be recovered by subtracting visible rows from the funnel totals.
 
 Configure `segment_attribution` as `entry_stage`, `first_known`, or `latest_known`, either globally or per segment with a `default` rule. Prefer `entry_stage` for source and originating business-unit attribution; use `latest_known` only for fields such as current ownership when that interpretation is intended. The quality report counts applications whose segment values changed across events.
 

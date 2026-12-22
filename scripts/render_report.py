@@ -50,6 +50,10 @@ def label(value: str) -> str:
 DIRECTIONAL_SAMPLE_SIZE = 30
 
 
+def sample_note(size: float) -> str:
+    return f"n={size:g}" + (", directional" if 0 < size < DIRECTIONAL_SAMPLE_SIZE else "")
+
+
 def protected_outcomes(rows: list[dict[str, str]], minimum: int) -> list[dict[str, str]]:
     # Stage drop-off totals are public in the funnel table, so any small cell hides the whole stage breakdown.
     result = []
@@ -104,9 +108,9 @@ def section(title: str, eyebrow: str, body: str, note: str = "") -> str:
 
 def quality_panel(directory: Path) -> str:
     rows = optional_csv(directory, "data_quality.csv")
-    errors = sum(int(row.get("count", "0")) for row in rows if row.get("severity") == "error")
-    warnings = sum(int(row.get("count", "0")) for row in rows if row.get("severity") == "warning")
-    active = [row for row in rows if int(row.get("count", "0")) > 0]
+    errors = sum(int(row.get("count") or 0) for row in rows if row.get("severity") == "error")
+    warnings = sum(int(row.get("count") or 0) for row in rows if row.get("severity") == "warning")
+    active = [row for row in rows if row.get("count", "0") != "0"]
     if errors:
         status, tone, message = "Action required", "danger", f"{errors} errors and {warnings} warnings"
     elif warnings:
@@ -114,7 +118,7 @@ def quality_panel(directory: Path) -> str:
     else:
         status, tone, message = "Checks clear", "success", f"{len(rows)} checks completed with no flagged records"
     items = "".join(
-        f"<li><b>{esc(label(row['check']))}</b><span>{esc(row['count'])}</span><small>{esc(row['detail'])}</small></li>"
+        f"<li><b>{esc(label(row['check']))}</b><span>{esc(row['count'] or 'Protected')}</span><small>{esc(row['detail'])}</small></li>"
         for row in active[:6]
     )
     detail = f"<ul class=quality-list>{items}</ul>" if items else "<p class=quiet>No active data-quality exceptions in this run.</p>"
@@ -233,6 +237,8 @@ def render_workforce(directory: Path) -> tuple[str, str, str, str]:
     retention_name = next((name for name in lookup if name.startswith("retention_") and name.endswith("_day_rate")), "")
     retention = number(lookup.get(retention_name))
     retention_days = retention_name.removeprefix("retention_").removesuffix("_day_rate") if retention_name else "N"
+    denominators = {row["metric_name"]: number(row.get("denominator")) for row in metrics}
+    retention_note = sample_note(denominators.get(retention_name, 0))
     scope = f"{first.get('period_start', 'Period start')} to {first.get('period_end', 'Period end')} · as of {first.get('as_of_date', 'N/A')}"
 
     cards = "".join(
@@ -240,9 +246,9 @@ def render_workforce(directory: Path) -> tuple[str, str, str, str]:
             card("Closing headcount", display_value(lookup.get("closing_headcount", "")), f"{growth:+.1%} versus opening", "accent"),
             card("Period hires", display_value(lookup.get("period_hires", "")), "Employment spells starting in period"),
             card("Period separations", display_value(lookup.get("period_separations", "")), "Effective separations in period", "warm"),
-            card("Turnover", display_value(lookup.get("turnover_rate", ""), True), "Using approximate average headcount"),
+            card("Turnover", display_value(lookup.get("turnover_rate", ""), True), f"Approximate average headcount · {sample_note(denominators.get('turnover_rate', 0))}"),
             card("Closing FTE", display_value(lookup.get("closing_fte", "")), "Active workforce capacity"),
-            card(f"{retention_days}-day retention", display_value(lookup.get(retention_name, ""), True), "Mature hire cohort"),
+            card(f"{retention_days}-day retention", display_value(lookup.get(retention_name, ""), True), f"Mature hire cohort · {retention_note}"),
         ]
     )
 
@@ -273,7 +279,7 @@ def render_workforce(directory: Path) -> tuple[str, str, str, str]:
             f'<li><i class=involuntary></i><span>Involuntary</span><strong>{involuntary:.1%}</strong></li></ul>'
         )
     retention_panel = (
-        f'<div class=retention-score><strong>{retention:.1%}</strong><span>{esc(retention_days)}-day mature-cohort retention</span></div>'
+        f'<div class=retention-score><strong>{esc(display_value(lookup.get(retention_name, ""), True))}</strong><span>{esc(retention_days)}-day mature-cohort retention · {esc(retention_note)}</span></div>'
         f'<div class=progress role=progressbar aria-label="{esc(retention_days)}-day retention" aria-valuemin=0 aria-valuemax=100 aria-valuenow="{retention * 100:.1f}"><span style="width:{max(0, min(100, retention * 100)):.1f}%"></span></div>'
         '<p class=quiet>Immature hires remain outside the denominator until the full observation window has elapsed.</p>'
     )

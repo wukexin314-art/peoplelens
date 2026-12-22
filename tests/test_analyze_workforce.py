@@ -55,6 +55,43 @@ class WorkforceTest(unittest.TestCase):
         self.assertTrue(all(row["suppressed"] == "false" for row in separation_types))
         self.assertNotIn("E1", rendered)
 
+    def test_hidden_segment_cannot_be_recovered_by_subtraction(self) -> None:
+        fields = ("opening", "hires")
+        def group(opening, hires, reason=""):
+            return {"opening": opening, "hires": hires, "suppression_reason": reason}
+
+        # An empty group must not count as cover for the small one.
+        groups = [group(50, 0), group(0, 0), group(3, 0, "small_cell")]
+        MODULE.hide_recoverable_groups(groups, fields, 5)
+        self.assertEqual([row["suppression_reason"] for row in groups], ["complementary", "", "small_cell"])
+
+        # Two small cells that still sum below the minimum need more cover.
+        groups = [group(50, 0), group(20, 0), group(1, 0, "small_cell"), group(2, 0, "small_cell")]
+        MODULE.hide_recoverable_groups(groups, fields, 5)
+        self.assertEqual([row["suppression_reason"] for row in groups], ["", "complementary", "small_cell", "small_cell"])
+
+        # A small public total must not hide every group.
+        groups = [group(50, 0), group(20, 0), group(30, 2, "small_cell")]
+        MODULE.hide_recoverable_groups(groups, fields, 5)
+        self.assertEqual([row["suppression_reason"] for row in groups], ["", "complementary", "small_cell"])
+
+    def test_example_hides_composition_everywhere_and_flags_small_samples(self) -> None:
+        settings = MODULE.load_json_yaml(ROOT / "configs" / "workforce.example.yaml")
+        settings["involuntary_separation_values"] = []
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            MODULE.analyze(ROOT / "examples" / "workforce" / "employee-spells.csv", settings, output)
+            metrics = {row["metric_name"]: row for row in self.read_rows(output / "workforce_metrics.csv")}
+            quality = {row["check"]: row["count"] for row in self.read_rows(output / "data_quality.csv")}
+            summary = (output / "analysis_summary.md").read_text(encoding="utf-8")
+        for name in ("voluntary_turnover_rate", "involuntary_turnover_rate"):
+            row = metrics[name]
+            self.assertEqual((row["value"], row["numerator"], row["denominator"], row["suppressed"]), ("", "", "", "true"))
+        self.assertEqual(metrics["turnover_rate"]["suppressed"], "false")
+        self.assertEqual(quality["unclassified_separations"], "")
+        self.assertIn("fewer than 30 employees on average", summary)
+        self.assertIn("fewer than 30 mature hires", summary)
+
     def test_invalid_input_leaves_no_outputs(self) -> None:
         settings = MODULE.load_json_yaml(ROOT / "configs" / "workforce.example.yaml")
         settings["period_end"] = "2027-01-01"
