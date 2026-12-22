@@ -99,6 +99,41 @@ class OpmWorkforceFlowTest(unittest.TestCase):
         # The tiny departments total 3 accessions, so a larger one must be hidden with them.
         self.assertEqual([row["value"] for row in segments if row["suppressed"] == "false"], ["Big"])
 
+    def test_small_categories_are_hidden_and_cannot_be_recovered(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for kind, categories, counts in (
+                ("accession", ["NEW HIRE", "TRANSFER IN"], ["50", "20"]),
+                ("separation", ["QUIT", "RETIREMENT", ""], ["50", "20", "2"]),
+            ):
+                pq.write_table(
+                    pa.table(
+                        {
+                            "count": counts,
+                            "personnel_action_effective_date_yyyymm": ["202608"] * len(counts),
+                            f"{kind}_category": categories,
+                            "department": ["Department A" if category else "" for category in categories],
+                        }
+                    ),
+                    root / f"{kind}.parquet",
+                )
+            output = root / "output"
+            MODULE.analyze(root / "accession.parquet", root / "separation.parquet", output, start_month="2026-08", end_month="2026-08")
+            rows = {row["category"]: row for row in self.read_rows(output / "category_summary.csv")}
+            quality = {row["check"]: row["count"] for row in self.read_rows(output / "data_quality.csv")}
+        self.assertEqual(
+            {name: (row["action_count"], row["share_of_event_type"], row["suppression_reason"]) for name, row in rows.items()},
+            {
+                "NEW HIRE": ("50", "0.7143", ""),
+                "TRANSFER IN": ("20", "0.2857", ""),
+                "QUIT": ("50", "0.6944", ""),
+                "RETIREMENT": ("", "", "complementary"),
+                "Unknown": ("", "", "small_cell"),
+            },
+        )
+        # Row counts for hidden Unknown groups would reveal the same small numbers.
+        self.assertEqual((quality["blank_category"], quality["blank_segment"]), ("", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

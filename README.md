@@ -118,7 +118,7 @@ python3 scripts/analyze_opm_workforce_flow.py \
   --output-dir /tmp/peoplelens-opm-output
 ```
 
-The analyzer produces monthly action flow, accession and separation category mix, privacy-suppressed segment results, data-quality checks, a concise summary, and a run manifest. Net action flow is deliberately not labeled headcount growth or turnover. See [the public-data validation pack](examples/public-data-validation/README.md).
+The analyzer produces monthly action flow, privacy-suppressed category mix and segment results for accessions and separations, data-quality checks, a concise summary, and a run manifest. Net action flow is deliberately not labeled headcount growth or turnover. See [the public-data validation pack](examples/public-data-validation/README.md).
 
 ## Executable workforce analysis
 

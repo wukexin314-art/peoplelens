@@ -205,18 +205,28 @@ def analyze(
     category_rows = []
     for result in (accessions, separations):
         total = sum(result["categories"].values())
-        for category, count in sorted(result["categories"].items(), key=lambda item: (-item[1], item[0])):
+        groups = [
+            {"category": category, "count": count, "suppression_reason": "small_cell" if 0 < count < minimum_cell_size else ""}
+            for category, count in sorted(result["categories"].items(), key=lambda item: (-item[1], item[0]))
+        ]
+        hide_recoverable_groups(groups, ("count",), minimum_cell_size)
+        for group in groups:
+            hidden = bool(group["suppression_reason"])
             category_rows.append(
                 {
                     "event_type": result["kind"],
-                    "category": category,
-                    "action_count": count,
-                    "share_of_event_type": f"{count / total:.4f}" if total else "",
+                    "category": group["category"],
+                    "action_count": "" if hidden else group["count"],
+                    "share_of_event_type": f"{group['count'] / total:.4f}" if total and not hidden else "",
+                    "suppressed": str(hidden).lower(),
+                    "suppression_reason": group["suppression_reason"],
+                    "minimum_cell_size": minimum_cell_size,
                 }
             )
+    unknown_category_hidden = any(row["category"] == "Unknown" and row["suppressed"] == "true" for row in category_rows)
     write_csv(
         output_dir / "category_summary.csv",
-        ["event_type", "category", "action_count", "share_of_event_type"],
+        ["event_type", "category", "action_count", "share_of_event_type", "suppressed", "suppression_reason", "minimum_cell_size"],
         category_rows,
     )
 
@@ -274,13 +284,14 @@ def analyze(
     )
 
     issues = accessions["issues"] + separations["issues"]
+    unknown_segment_hidden = any(row["value"] == "Unknown" and row["suppressed"] == "true" for row in segment_rows)
     blank_segment_rows = sum(count for key, count in issues.items() if key.startswith("blank_segment:"))
     quality_rows = [
         quality_row("error", "invalid_count", issues["invalid_count"], "Rows excluded because count is not a non-negative integer."),
         quality_row("error", "invalid_effective_month", issues["invalid_effective_month"], "Rows excluded because the effective month is invalid."),
         quality_row("info", "outside_period", issues["outside_period"], "Rows excluded by the requested effective-month window."),
-        quality_row("warning", "blank_category", issues["blank_category"], "Included rows whose action category was reported as Unknown."),
-        quality_row("warning", "blank_segment", blank_segment_rows, "Included rows with an Unknown configured segment value."),
+        quality_row("warning", "blank_category", "" if unknown_category_hidden else issues["blank_category"], "Included rows whose action category was reported as Unknown. Blank means present, but the count is protected."),
+        quality_row("warning", "blank_segment", "" if unknown_segment_hidden else blank_segment_rows, "Included rows with an Unknown configured segment value. Blank means present, but the count is protected."),
     ]
     write_csv(output_dir / "data_quality.csv", ["severity", "check", "count", "detail"], quality_rows)
 
@@ -295,6 +306,7 @@ def analyze(
         f"- Net personnel-action flow: {total_accessions - total_separations:+,}",
         f"- Source rows: {accessions['source_rows'] + separations['source_rows']:,}",
         f"- Rows excluded outside the period: {issues['outside_period']:,}",
+        f"- Suppressed category rows: {sum(row['suppressed'] == 'true' for row in category_rows):,}",
         f"- Suppressed segment rows: {sum(row['suppressed'] == 'true' for row in segment_rows):,}",
         "",
         "Net personnel-action flow is accessions minus separations. It is not headcount growth or turnover because these files do not provide average headcount and include transfer actions. Filter on effective month to separate the requested period from late-reported actions.",

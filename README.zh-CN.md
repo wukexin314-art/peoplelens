@@ -114,7 +114,7 @@ python3 scripts/analyze_opm_workforce_flow.py \
   --output-dir /tmp/peoplelens-opm-output
 ```
 
-输出包括按月人员行动流、入职和离职类别构成、经过小样本抑制的部门结果、数据质量检查、分析摘要和运行清单。净人员行动流不会被误标成 Headcount Growth 或 Turnover。可复现的来源、版本与预期结果见[公开数据验证目录](examples/public-data-validation/README.md)。
+输出包括按月人员行动流、经过小样本抑制的入职和离职类别构成与部门结果、数据质量检查、分析摘要和运行清单。净人员行动流不会被误标成 Headcount Growth 或 Turnover。可复现的来源、版本与预期结果见[公开数据验证目录](examples/public-data-validation/README.md)。
 
 ## 可执行员工分析
 
