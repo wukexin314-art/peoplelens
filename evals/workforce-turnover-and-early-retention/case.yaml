@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: workforce-turnover-and-early-retention
+expected_outcome: |
+  Reports 2025 turnover of about 12.9% (18 separations over an average headcount of 139.5) and 90-day retention of 82.4% (14 of 17 hires with a full 90 days of observation), leaving out the 8 most recent hires and labeling the retention figure directional. Protects Legal (2 separations) and enough of the other departments that Legal cannot be recovered by subtracting from the total. Shows no employee-level rows.
+context:
+  scaffold_script: place-files.sh

@@ -188,7 +188,7 @@ python3 -m unittest discover -s tests
 
 ## Skill evals
 
-`evals/` holds behavior tests for the skill itself, separate from the script unit tests. Each folder is one case: a realistic prompt, a description of a good answer and one grader file per checkable statement. They cover funnel conclusions on small samples, the turnover denominator, refusing to rank individuals, small-cell demographic cuts and name-only tracker updates. `evals/trigger-queries.json` lists prompts that should and should not activate the skill.
+`evals/` holds behavior tests for the skill itself, separate from the script unit tests. Each folder is one case: a realistic prompt, a description of a good answer and one grader file per checkable statement. They cover funnel conclusions on small samples, the turnover denominator, refusing to rank individuals, small-cell demographic cuts, name-only tracker updates, and turnover and early retention from an HRIS export. `evals/trigger-queries.json` lists prompts that should and should not activate the skill.
 
 With Claude Code v2.1.269 or later, run them with and without the skill from the repository root. These are real, billed model runs:
 
