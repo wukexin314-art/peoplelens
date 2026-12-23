@@ -34,7 +34,7 @@ commands:
   funnel            Analyze application stage-event history
   workforce         Analyze employee employment-spell data
   opm               Analyze OPM accessions and separations Parquet files
-  adapt-greenhouse  Normalize a Greenhouse stage-changes CSV
+  adapt-greenhouse  Normalize a Greenhouse stage-changes CSV or XLSX
   report            Render an aggregate output directory as HTML
 
 Run `python3 scripts/peoplelens.py COMMAND --help` for command options.

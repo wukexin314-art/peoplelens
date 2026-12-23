@@ -9,9 +9,7 @@ the script never prints candidate-level rows.
 from __future__ import annotations
 
 import argparse
-import csv
 import datetime as dt
-import io
 import json
 import math
 import re
@@ -21,6 +19,8 @@ from collections import Counter, defaultdict
 from functools import wraps
 from pathlib import Path
 from typing import Any, Iterable
+
+from table_io import read_rows, write_csv
 
 
 OUTPUT_FILES = (
@@ -136,47 +136,6 @@ def format_number(value: float | int | None, digits: int = 4) -> str:
     if isinstance(value, int):
         return str(value)
     return f"{value:.{digits}f}"
-
-
-def write_csv(path: Path, fieldnames: list[str], rows: Iterable[dict[str, Any]]) -> None:
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(
-            handle, fieldnames=fieldnames, extrasaction="ignore", lineterminator="\n"
-        )
-        writer.writeheader()
-        writer.writerows(rows)
-
-
-def decode_text(path: Path) -> str:
-    """Read UTF-8, or the GBK that Chinese Excel writes; refuse anything else instead of garbling it."""
-    data = path.read_bytes()
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        pass
-    try:
-        text = data.decode("gb18030")
-    except UnicodeDecodeError:
-        text = ""
-    # Western encodings can also decode as GB18030, but only into characters outside everyday Chinese.
-    foreign = re.sub(r"[\x00-\x7f]+", "", text)
-    if foreign and len(foreign.encode("gb2312", "ignore")) / 2 >= 0.9 * len(foreign):
-        return text
-    raise ValueError(f"{path.name} is not UTF-8 or GBK text. Save it as CSV UTF-8 and run again.")
-
-
-def read_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
-    with io.StringIO(decode_text(path), newline="") as handle:
-        reader = csv.DictReader(handle)
-        if reader.fieldnames is None:
-            raise ValueError("The input CSV has no header row")
-        headers = [header.strip() for header in reader.fieldnames]
-        rows = []
-        for raw in reader:
-            row = {(key or "").strip(): (value or "").strip() for key, value in raw.items()}
-            if any(row.values()):
-                rows.append(row)
-        return headers, rows
 
 
 def validate_settings(settings: dict[str, Any], headers: list[str]) -> None:
@@ -327,7 +286,7 @@ def analyze(
     output_dir: Path,
     force: bool = False,
 ) -> dict[str, Any]:
-    headers, source_rows = read_rows(input_path)
+    headers, source_rows = read_rows(input_path, settings.get("sheet"))
     validate_settings(settings, headers)
     write_dir = output_dir
 
@@ -881,7 +840,8 @@ def analyze(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", type=Path, help="CSV containing one row per application-stage event")
+    parser.add_argument("input", type=Path, help="CSV or XLSX containing one row per application-stage event")
+    parser.add_argument("--sheet", help="XLSX sheet name; required when the workbook has several sheets")
     parser.add_argument("--config", type=Path, required=True, help="JSON-compatible YAML analysis configuration")
     parser.add_argument("--mapping", type=Path, help="Optional JSON-compatible YAML column/stage mapping override")
     parser.add_argument("--as-of-date", help="Override the configuration as-of date")
@@ -904,6 +864,8 @@ def main(argv: list[str] | None = None) -> int:
             settings = merge_settings(settings, load_json_yaml(args.mapping))
         if args.as_of_date:
             settings["as_of_date"] = args.as_of_date
+        if args.sheet:
+            settings["sheet"] = args.sheet
         manifest = analyze(args.input, settings, args.output_dir, force=args.force)
         print(json.dumps(manifest, ensure_ascii=False, indent=2))
         return 0

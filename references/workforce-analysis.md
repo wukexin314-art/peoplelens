@@ -1,6 +1,6 @@
 # Workforce analysis
 
-Use the workforce analyzer for a CSV with one row per employment spell. A rehire should be a new row with the same employee ID and a new hire date.
+Use the workforce analyzer for a CSV or XLSX file with one row per employment spell. A rehire should be a new row with the same employee ID and a new hire date.
 
 ```bash
 python3 scripts/analyze_workforce.py INPUT.csv \

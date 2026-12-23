@@ -4,13 +4,13 @@
 from __future__ import annotations
 
 import argparse
-import csv
-import io
 import json
 import re
 import sys
 import tempfile
 from pathlib import Path
+
+from table_io import read_rows, write_csv
 
 
 OUTPUT_COLUMNS = (
@@ -78,46 +78,24 @@ def resolve_columns(headers: list[str], overrides: dict[str, str]) -> dict[str, 
     return resolved
 
 
-def decode_text(path: Path) -> str:
-    """Read UTF-8, or the GBK that Chinese Excel writes; refuse anything else instead of garbling it."""
-    data = path.read_bytes()
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        pass
-    try:
-        text = data.decode("gb18030")
-    except UnicodeDecodeError:
-        text = ""
-    # Western encodings can also decode as GB18030, but only into characters outside everyday Chinese.
-    foreign = re.sub(r"[\x00-\x7f]+", "", text)
-    if foreign and len(foreign.encode("gb2312", "ignore")) / 2 >= 0.9 * len(foreign):
-        return text
-    raise ValueError(f"{path.name} is not UTF-8 or GBK text. Save it as CSV UTF-8 and run again.")
-
-
-def adapt(input_path: Path, output_path: Path, overrides: dict[str, str], force: bool = False) -> dict[str, object]:
+def adapt(input_path: Path, output_path: Path, overrides: dict[str, str], force: bool = False, sheet: str | None = None) -> dict[str, object]:
     if output_path.exists() and not force:
         raise FileExistsError(f"Output already exists: {output_path}. Use --force to replace it.")
-    with io.StringIO(decode_text(input_path), newline="") as handle:
-        reader = csv.DictReader(handle)
-        if reader.fieldnames is None:
-            raise ValueError("The input CSV has no header row")
-        headers = [header.strip() for header in reader.fieldnames]
-        resolved = resolve_columns(headers, overrides)
-        rows = []
-        rejections: dict[str, dict[str, str]] = {}
-        skipped = 0
-        for raw in reader:
-            row = {name: (raw.get(source) or "").strip() for name, source in resolved.items()}
-            if not row.get("application_id") or not row.get("stage") or not row.get("stage_entered_at"):
-                skipped += 1
-                continue
-            rows.append({name: row.get(name, "") for name in OUTPUT_COLUMNS})
-            if row.get("rejected_at"):
-                rejections[row["application_id"]] = dict(
-                    rows[-1], stage="Rejected", stage_entered_at=row["rejected_at"], stage_exited_at="", stage_outcome=""
-                )
+    headers, source_rows = read_rows(input_path, sheet)
+    resolved = resolve_columns(headers, overrides)
+    rows = []
+    rejections: dict[str, dict[str, str]] = {}
+    skipped = 0
+    for raw in source_rows:
+        row = {name: raw[source] for name, source in resolved.items()}
+        if not row.get("application_id") or not row.get("stage") or not row.get("stage_entered_at"):
+            skipped += 1
+            continue
+        rows.append({name: row.get(name, "") for name in OUTPUT_COLUMNS})
+        if row.get("rejected_at"):
+            rejections[row["application_id"]] = dict(
+                rows[-1], stage="Rejected", stage_entered_at=row["rejected_at"], stage_exited_at="", stage_outcome=""
+            )
     # Greenhouse keeps the rejection on the application, not in its stage history; the funnel reads it as a closing status row.
     has_outcomes = "rejected_at" in resolved or "stage_outcome" in resolved or any(normalized(row["stage"]) == "rejected" for row in rows)
     stage_rows = len(rows)
@@ -126,10 +104,7 @@ def adapt(input_path: Path, output_path: Path, overrides: dict[str, str], force:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{output_path.stem}-", dir=output_path.parent) as directory:
         staged = Path(directory) / output_path.name
-        with staged.open("w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=OUTPUT_COLUMNS, lineterminator="\n")
-            writer.writeheader()
-            writer.writerows(rows)
+        write_csv(staged, OUTPUT_COLUMNS, rows)
         staged.replace(output_path)
     return {
         "input_file": input_path.name,
@@ -147,7 +122,8 @@ def adapt(input_path: Path, output_path: Path, overrides: dict[str, str], force:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", type=Path, help="Greenhouse Application stage changes CSV")
+    parser.add_argument("input", type=Path, help="Greenhouse Application stage changes CSV or XLSX")
+    parser.add_argument("--sheet", help="XLSX sheet name; required when the workbook has several sheets")
     parser.add_argument("--output", type=Path, required=True, help="Canonical stage-event CSV")
     parser.add_argument("--column", action="append", default=[], help="Override a header as canonical=source_header")
     parser.add_argument("--force", action="store_true", help="Replace the output file")
@@ -159,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if not args.input.is_file():
             raise FileNotFoundError(f"Input file not found: {args.input}")
-        manifest = adapt(args.input, args.output, parse_overrides(args.column), args.force)
+        manifest = adapt(args.input, args.output, parse_overrides(args.column), args.force, args.sheet)
         print(json.dumps(manifest, ensure_ascii=False, indent=2))
         return 0
     except (OSError, ValueError) as exc:

@@ -4,7 +4,7 @@ Use this reference for stage conversion, drop-off, stage aging, time-in-stage, p
 
 ## Executable workflow
 
-For a CSV with one row per application-stage event, run:
+For a CSV or XLSX file with one row per application-stage event, run:
 
 ```bash
 python3 scripts/analyze_recruiting_funnel.py INPUT.csv \

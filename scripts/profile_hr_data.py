@@ -20,6 +20,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
 
+from table_io import XLSX_SUFFIXES, decode_text, read_xlsx
+
 
 DIRECT_IDENTIFIER_PATTERNS = {
     "employee_or_candidate_id": r"(^|_)(employee|worker|candidate|applicant|erp|person).*(id|number|no)$|^(employee|candidate|worker)_?id$",
@@ -89,24 +91,6 @@ def detect_header_row(rows: list[list[Any]], explicit: int | None) -> int:
     return best_index
 
 
-def decode_text(path: Path) -> str:
-    """Read UTF-8, or the GBK that Chinese Excel writes; refuse anything else instead of garbling it."""
-    data = path.read_bytes()
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        pass
-    try:
-        text = data.decode("gb18030")
-    except UnicodeDecodeError:
-        text = ""
-    # Western encodings can also decode as GB18030, but only into characters outside everyday Chinese.
-    foreign = re.sub(r"[\x00-\x7f]+", "", text)
-    if foreign and len(foreign.encode("gb2312", "ignore")) / 2 >= 0.9 * len(foreign):
-        return text
-    raise ValueError(f"{path.name} is not UTF-8 or GBK text. Save it as CSV UTF-8 and run again.")
-
-
 def read_delimited(path: Path, delimiter: str | None) -> tuple[list[list[Any]], str]:
     text = decode_text(path)
     if delimiter is None:
@@ -116,22 +100,6 @@ def read_delimited(path: Path, delimiter: str | None) -> tuple[list[list[Any]], 
             delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
     with io.StringIO(text, newline="") as handle:
         return [list(row) for row in csv.reader(handle, delimiter=delimiter)], delimiter
-
-
-def read_xlsx(path: Path, sheet: str | None) -> tuple[list[list[Any]], str]:
-    try:
-        from openpyxl import load_workbook
-    except ImportError as exc:
-        raise RuntimeError("XLSX support requires openpyxl. Export to CSV or install openpyxl.") from exc
-    workbook = load_workbook(path, read_only=True, data_only=True)
-    if sheet is None:
-        worksheet = workbook.active
-    elif sheet in workbook.sheetnames:
-        worksheet = workbook[sheet]
-    else:
-        raise ValueError(f"Sheet {sheet!r} not found. Available sheets: {', '.join(workbook.sheetnames)}")
-    rows = [list(row) for row in worksheet.iter_rows(values_only=True)]
-    return rows, worksheet.title
 
 
 def parse_date(value: Any) -> bool:
@@ -329,7 +297,7 @@ def profile(
         raw_rows, source_detail = read_delimited(path, delimiter)
         source_kind = "delimited"
         source_metadata = {"delimiter": source_detail}
-    elif suffix == ".xlsx":
+    elif suffix in XLSX_SUFFIXES:
         raw_rows, source_detail = read_xlsx(path, sheet)
         source_kind = "xlsx"
         source_metadata = {"sheet": source_detail}

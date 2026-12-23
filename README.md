@@ -12,7 +12,7 @@ It turns recurring HR workflows into a consistent analysis method: inspect data,
 - Cohort-safe recruiting funnel conversion, drop-off, duration, aging, backlog, and segments
 - Employment-spell headcount, hires, separations, growth, approximate turnover, FTE, and N-day retention
 - OPM accessions, separations, category mix, and net personnel-action flow
-- Greenhouse Analytics stage-change CSV normalization
+- Greenhouse Analytics stage-change CSV or XLSX normalization
 - Self-contained HTML reports, metric dictionaries, quality checks, privacy suppression, and run manifests
 
 The skill also provides governed methods for requisitions, hiring plans, mobility, promotions, workbook reconciliation, and recurring reports. Those workflows are guided analyses rather than dedicated executable modules; their result depends on the supplied data and the user's business definitions.
@@ -39,7 +39,7 @@ A pinned copy does not update with `git pull`. To move to another release, run `
 
 **Codex.** Place this folder in a location your Codex setup uses for skills and invoke it with `$peoplelens`.
 
-The bundled scripts need Python 3.10+. CSV and TSV work with the standard library; install `openpyxl` for XLSX and `requirements-parquet.txt` for Parquet. CSV files can be UTF-8 or GBK (Chinese Excel). For dates such as `01/05/2026`, set `date_order` in the config to `month_first` or `day_first`.
+The bundled scripts need Python 3.10+. CSV and TSV work with the standard library; install `openpyxl` for XLSX and `requirements-parquet.txt` for Parquet. The funnel and workforce analyzers and the Greenhouse adapter read CSV or XLSX; add `--sheet NAME` when a workbook has several sheets. CSV files can be UTF-8 or GBK (Chinese Excel). For dates such as `01/05/2026`, set `date_order` in the config to `month_first` or `day_first`.
 
 ## Use
 
@@ -73,7 +73,7 @@ python3 scripts/peoplelens.py --help
 
 ## Executable recruiting funnel
 
-PeopleLens includes a zero-dependency analyzer for ATS stage-event CSV exports:
+PeopleLens includes an analyzer for ATS stage-event CSV or XLSX exports; CSV needs no dependencies:
 
 ```bash
 python3 scripts/analyze_recruiting_funnel.py \
@@ -163,6 +163,7 @@ python3 scripts/peoplelens.py report /tmp/peoplelens-workforce \
 |-- agents/openai.yaml
 |-- scripts/
 |   |-- peoplelens.py
+|   |-- table_io.py
 |   |-- profile_hr_data.py
 |   |-- adapt_greenhouse.py
 |   |-- analyze_recruiting_funnel.py
@@ -192,7 +193,7 @@ python3 scripts/peoplelens.py report /tmp/peoplelens-workforce \
 Run the test suite with:
 
 ```bash
-python3 -m pip install -r requirements-parquet.txt
+python3 -m pip install -r requirements-parquet.txt openpyxl
 python3 -m unittest discover -s tests
 ```
 

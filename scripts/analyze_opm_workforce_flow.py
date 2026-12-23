@@ -8,7 +8,6 @@ actions, not a turnover rate or a substitute for point-in-time headcount.
 from __future__ import annotations
 
 import argparse
-import csv
 import datetime as dt
 import json
 import re
@@ -16,6 +15,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
+
+from table_io import write_csv
 
 
 OUTPUT_FILES = (
@@ -59,13 +60,6 @@ def parse_count(value: Any) -> int | None:
     except ValueError:
         return None
     return number if number >= 0 else None
-
-
-def write_csv(path: Path, fieldnames: list[str], rows: Iterable[dict[str, Any]]) -> None:
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore", lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
 
 
 def quality_row(severity: str, check: str, count: int, detail: str) -> dict[str, Any]:
