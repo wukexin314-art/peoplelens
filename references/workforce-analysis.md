@@ -16,7 +16,7 @@ If the file stacks several snapshots, map `snapshot_date` in `columns`. The newe
 
 If the export has an employment status, map `employment_status` in `columns` and list the active labels in `active_status_values`, such as `["Active", "On leave"]`. The analyzer then warns with `active_status_with_past_separation` when someone is marked active but already has a past separation date. Headcount and turnover still follow the dates, so resolve these records in the source system. An inactive status without a separation date is not flagged.
 
-Dates may be `YYYY-MM-DD` or ISO timestamps; only the calendar date is used. The run stops with an error when no row yields a valid spell.
+Dates may be `YYYY-MM-DD`, `YYYY/M/D`, or ISO timestamps; only the calendar date is used. For exports that write `01/05/2026`, set `"date_order"` to `"month_first"` or `"day_first"` in the config. Confirm the order with the data owner, because a wrong order swaps day and month without an error whenever both are 12 or lower. The run stops with an error when no row yields a valid spell, and `analysis_summary.md` opens with a warning when at least 5% of source rows were excluded.
 
 The input must contain stable employee IDs and hire dates. Optional fields include separation date, separation type, FTE, and configured segments. The analyzer does not reconstruct effective-dated transfers from a single employment-spell row, so segment turnover is descriptive of the stored segment value. Do not interpret it as historical organizational attribution when employees moved during the period.
 

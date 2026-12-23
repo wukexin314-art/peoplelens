@@ -37,7 +37,7 @@ git clone --branch v0.1.4 https://github.com/wukexin314-art/peoplelens.git ~/.cl
 
 **Codex。** 把该文件夹放入你的 Codex 技能目录，用 `$peoplelens` 调用。
 
-内置脚本需要 Python 3.10+。CSV 和 TSV 只用标准库；XLSX 需要安装 `openpyxl`，Parquet 需要安装 `requirements-parquet.txt`。
+内置脚本需要 Python 3.10+。CSV 和 TSV 只用标准库；XLSX 需要安装 `openpyxl`，Parquet 需要安装 `requirements-parquet.txt`。CSV 可以是 UTF-8 或 GBK 编码（中文版 Excel 常用）。日期写成 `01/05/2026` 时，需要在配置里把 `date_order` 设为 `month_first`（月在前）或 `day_first`（日在前）。
 
 ## 使用示例
 

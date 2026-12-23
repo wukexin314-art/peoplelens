@@ -39,7 +39,7 @@ A pinned copy does not update with `git pull`. To move to another release, run `
 
 **Codex.** Place this folder in a location your Codex setup uses for skills and invoke it with `$peoplelens`.
 
-The bundled scripts need Python 3.10+. CSV and TSV work with the standard library; install `openpyxl` for XLSX and `requirements-parquet.txt` for Parquet.
+The bundled scripts need Python 3.10+. CSV and TSV work with the standard library; install `openpyxl` for XLSX and `requirements-parquet.txt` for Parquet. CSV files can be UTF-8 or GBK (Chinese Excel). For dates such as `01/05/2026`, set `date_order` in the config to `month_first` or `day_first`.
 
 ## Use
 

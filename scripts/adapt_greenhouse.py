@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import re
 import sys
@@ -77,10 +78,28 @@ def resolve_columns(headers: list[str], overrides: dict[str, str]) -> dict[str, 
     return resolved
 
 
+def decode_text(path: Path) -> str:
+    """Read UTF-8, or the GBK that Chinese Excel writes; refuse anything else instead of garbling it."""
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    try:
+        text = data.decode("gb18030")
+    except UnicodeDecodeError:
+        text = ""
+    # Western encodings can also decode as GB18030, but only into characters outside everyday Chinese.
+    foreign = re.sub(r"[\x00-\x7f]+", "", text)
+    if foreign and len(foreign.encode("gb2312", "ignore")) / 2 >= 0.9 * len(foreign):
+        return text
+    raise ValueError(f"{path.name} is not UTF-8 or GBK text. Save it as CSV UTF-8 and run again.")
+
+
 def adapt(input_path: Path, output_path: Path, overrides: dict[str, str], force: bool = False) -> dict[str, object]:
     if output_path.exists() and not force:
         raise FileExistsError(f"Output already exists: {output_path}. Use --force to replace it.")
-    with input_path.open("r", encoding="utf-8-sig", errors="replace", newline="") as handle:
+    with io.StringIO(decode_text(input_path), newline="") as handle:
         reader = csv.DictReader(handle)
         if reader.fieldnames is None:
             raise ValueError("The input CSV has no header row")

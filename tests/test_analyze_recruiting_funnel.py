@@ -52,6 +52,28 @@ class RecruitingFunnelTest(unittest.TestCase):
         with path.open(newline="", encoding="utf-8") as handle:
             return list(csv.DictReader(handle))
 
+    def test_unreadable_dates_stop_the_run_unless_an_order_is_set(self) -> None:
+        rows = [
+            {"application_id": "A1", "stage": "Applied", "stage_entered_at": "01/05/2026 9:30 AM", "stage_exited_at": "01/13/2026 9:30 AM"},
+            {"application_id": "A1", "stage": "Screened", "stage_entered_at": "01/13/2026 9:30 AM"},
+        ]
+        with self.assertRaisesRegex(ValueError, r"No usable stage events in 2 source rows \(invalid_stage_entered_at: 2\)"):
+            self.run_rows(rows, self.settings())
+        manifest, output = self.run_rows(rows, self.settings() | {"date_order": "month_first"})
+        self.assertEqual(manifest["valid_event_rows"], 2)
+        self.assertEqual(self.read_rows(output / "funnel_summary.csv")[0]["median_time_in_stage_days"], "8.00")
+
+        rows[1]["stage_entered_at"] = "2026/1/13"
+        _, output = self.run_rows(rows, self.settings())
+        self.assertIn("Warning: 1 of 2 source rows (50%)", (output / "analysis_summary.md").read_text(encoding="utf-8"))
+        self.assertEqual(MODULE.parse_as_of_datetime("2026/3/1").hour, 23)
+
+        rows[0].update(stage_entered_at="2026/1/5", stage_exited_at="2026/1/13", stage="Request received")
+        _, output = self.run_rows(rows, self.settings())
+        summary = (output / "analysis_summary.md").read_text(encoding="utf-8")
+        self.assertNotIn("Warning", summary)
+        self.assertIn("Rows with an unmapped status: 1.", summary)
+
     def test_synthetic_example(self) -> None:
         settings = self.settings()
         with tempfile.TemporaryDirectory() as directory:

@@ -20,6 +20,35 @@ class WorkforceTest(unittest.TestCase):
         with path.open(newline="", encoding="utf-8") as handle:
             return list(csv.DictReader(handle))
 
+    def run_text(self, text: str, encoding: str = "utf-8", **overrides) -> str:
+        settings = MODULE.load_json_yaml(ROOT / "configs" / "workforce.example.yaml") | overrides
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "workforce.csv"
+            source.write_bytes(text.encode(encoding))
+            output = Path(directory) / "output"
+            MODULE.analyze(source, settings, output)
+            return "".join((output / name).read_text(encoding="utf-8") for name in ("analysis_summary.md", "segment_summary.csv"))
+
+    def test_slash_dates_need_an_order_when_ambiguous(self) -> None:
+        self.assertEqual(MODULE.parse_date("2026/1/5 9:30"), MODULE.dt.date(2026, 1, 5))
+        self.assertIsNone(MODULE.parse_date("01/05/2026"))
+        self.assertEqual(MODULE.parse_date("01/05/2026", "month_first"), MODULE.dt.date(2026, 1, 5))
+        self.assertEqual(MODULE.parse_date("01/05/2026 2:15 PM", "day_first"), MODULE.dt.date(2026, 5, 1))
+
+        header = "employee_id,hire_date,separation_date,separation_type,business_unit,employment_type,fte\n"
+        mixed = header + "E1,2025-01-01,,,A,Regular,1\nE2,01/05/2025,,,A,Regular,1\n"
+        self.assertIn("Warning: 1 of 2 source rows (50%) were excluded", self.run_text(mixed))
+        self.assertNotIn("Warning", self.run_text(mixed, date_order="month_first"))
+        with self.assertRaisesRegex(ValueError, "date_order must be"):
+            self.run_text(mixed, date_order="us")
+
+    def test_gbk_is_read_and_other_encodings_are_refused(self) -> None:
+        header = "employee_id,hire_date,separation_date,separation_type,business_unit,employment_type,fte\n"
+        rows = "".join(f"E{n},2025-01-01,,,{{}},Regular,1\n" for n in range(6))
+        self.assertIn("销售部", self.run_text(header + rows.format(*["销售部"] * 6), "gbk"))
+        with self.assertRaisesRegex(ValueError, "not UTF-8 or GBK"):
+            self.run_text(header + rows.format(*["Müller"] * 6), "cp1252")
+
     def test_workforce_metrics_and_mature_cohort(self) -> None:
         settings = MODULE.load_json_yaml(ROOT / "configs" / "workforce.example.yaml")
         settings["minimum_cell_size"] = 1

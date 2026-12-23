@@ -31,7 +31,7 @@ Many ATS exports log a rejection or withdrawal as its own status row. A status w
 
 By default a stage ends at `stage_exited_at`. If the export only records the moment of each status change, set `"stage_exit_source": "next_event"` so that a stage ends when the next status begins. When nearly every exit equals its entry, the analyzer withholds time in stage and raises `exit_equals_entry` instead of reporting 0 days.
 
-Use ISO dates and timestamps. Offset-aware timestamps are normalized to UTC. Ambiguous dates such as `03/04/2026` are rejected instead of silently assuming a regional format.
+Use ISO dates and timestamps, or year-first dates such as `2026/3/4 9:30`. Offset-aware timestamps are normalized to UTC. Ambiguous dates such as `03/04/2026` are rejected unless the config sets `"date_order"` to `"month_first"` or `"day_first"`; confirm the order with the data owner first. The run stops with an error when no row is usable, and `analysis_summary.md` opens with a warning when at least 5% of source rows had a missing ID, a blank stage, or an unreadable entry date. Rows with an unmapped status are listed separately, because leaving requisition-level statuses unmapped is often intentional.
 
 ## Model the funnel before calculating it
 

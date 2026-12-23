@@ -52,6 +52,7 @@ Map only the fields needed for the task. Preserve original columns and document 
 ## Normalization rules
 
 - Trim whitespace, normalize case for matching, and preserve the original value.
+- Save CSV files as UTF-8. The bundled scripts also read GBK, which Chinese Excel writes, and stop with an error on other encodings.
 - Parse Excel serial dates and text dates into one ISO date type. Record parse failures.
 - Use mapping tables for business units, grades, channels, and statuses; do not bury business logic in chart labels.
 - Keep `Unknown` distinct from `Other`. Unknown means missing or unmapped; Other means a known residual category.

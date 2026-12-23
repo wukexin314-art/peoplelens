@@ -6,7 +6,9 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import io
 import json
+import re
 import sys
 import tempfile
 from collections import Counter
@@ -59,7 +61,22 @@ def load_json_yaml(path: Path) -> dict[str, Any]:
     return value
 
 
-def parse_date(value: str) -> dt.date | None:
+DATE_ORDERS = {"month_first": "%m/%d/%Y", "day_first": "%d/%m/%Y"}
+TIME_FORMATS = ("", " %H:%M", " %H:%M:%S", " %I:%M %p", " %I:%M:%S %p")
+
+
+def parse_local_datetime(text: str, date_order: str) -> dt.datetime | None:
+    """Parse year-first dates, and 01/05/2026 only when date_order says which part is the month."""
+    for date_format in ("%Y/%m/%d", "%Y-%m-%d", DATE_ORDERS.get(date_order)):
+        for time_format in TIME_FORMATS if date_format else ():
+            try:
+                return dt.datetime.strptime(text, date_format + time_format)
+            except ValueError:
+                pass
+    return None
+
+
+def parse_date(value: str, date_order: str = "") -> dt.date | None:
     text = value.strip()
     if not text:
         return None
@@ -71,7 +88,8 @@ def parse_date(value: str) -> dt.date | None:
         # HRIS exports often add a midnight time; keep the calendar date as written rather than shifting time zones.
         return dt.datetime.fromisoformat(text.replace("Z", "+00:00")).date()
     except ValueError:
-        return None
+        parsed = parse_local_datetime(text, date_order)
+        return parsed.date() if parsed else None
 
 
 def parse_fte(value: str, default: float) -> float | None:
@@ -84,8 +102,26 @@ def parse_fte(value: str, default: float) -> float | None:
     return parsed if parsed >= 0 else None
 
 
+def decode_text(path: Path) -> str:
+    """Read UTF-8, or the GBK that Chinese Excel writes; refuse anything else instead of garbling it."""
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    try:
+        text = data.decode("gb18030")
+    except UnicodeDecodeError:
+        text = ""
+    # Western encodings can also decode as GB18030, but only into characters outside everyday Chinese.
+    foreign = re.sub(r"[\x00-\x7f]+", "", text)
+    if foreign and len(foreign.encode("gb2312", "ignore")) / 2 >= 0.9 * len(foreign):
+        return text
+    raise ValueError(f"{path.name} is not UTF-8 or GBK text. Save it as CSV UTF-8 and run again.")
+
+
 def read_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
-    with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as handle:
+    with io.StringIO(decode_text(path), newline="") as handle:
         reader = csv.DictReader(handle)
         if reader.fieldnames is None:
             raise ValueError("The input CSV has no header row")
@@ -107,6 +143,24 @@ def write_csv(path: Path, fieldnames: list[str], rows: Iterable[dict[str, Any]])
 
 def format_rate(numerator: float, denominator: float) -> str:
     return f"{numerator / denominator:.4f}" if denominator else ""
+
+
+# shortcut: fixed rule-of-thumb share, make it configurable if teams accept more excluded rows.
+EXCLUDED_ROW_WARNING_SHARE = 0.05
+DATE_ORDER_HINT = "For dates such as 01/05/2026, set date_order to month_first or day_first."
+
+
+def excluded_rows_warning(issues: Counter[str], checks: tuple[str, ...], source_rows: int) -> list[str]:
+    counts = {check: issues[check] for check in checks if issues[check]}
+    excluded = sum(counts.values())
+    if not excluded or excluded / source_rows < EXCLUDED_ROW_WARNING_SHARE:
+        return []
+    reasons = ", ".join(f"{check}: {count:,}" for check, count in counts.items())
+    hint = f" {DATE_ORDER_HINT}" if any(check.startswith("invalid_") for check in counts) else ""
+    return [
+        f"> **Warning: {excluded:,} of {source_rows:,} source rows ({excluded / source_rows:.0%}) were excluded, so the figures below may be wrong.** {reasons}.{hint}",
+        "",
+    ]
 
 
 def is_active(spell: dict[str, Any], as_of: dt.date) -> bool:
@@ -170,6 +224,8 @@ def validate_settings(settings: dict[str, Any], headers: list[str]) -> dict[str,
         raise ValueError("period_start cannot be after period_end")
     if period_end > as_of:
         raise ValueError("period_end cannot be after as_of_date")
+    if settings.get("date_order") not in {None, *DATE_ORDERS}:
+        raise ValueError("date_order must be month_first or day_first")
     early_days = settings.get("early_attrition_days", 60)
     minimum = settings.get("minimum_cell_size", 5)
     default_fte = settings.get("default_fte", 1.0)
@@ -212,15 +268,16 @@ def analyze(
         source = columns.get(canonical, "")
         return row.get(source, "") if source else ""
 
+    date_order = settings.get("date_order") or ""
     issues: Counter[str] = Counter()
     has_snapshots = bool(columns.get("snapshot_date"))
     spells_by_key: dict[tuple[str, dt.date], dict[str, Any]] = {}
     conflicting_spells: set[tuple[str, dt.date]] = set()
     for row in source_rows:
         employee_id = cell(row, "employee_id")
-        hire_date = parse_date(cell(row, "hire_date"))
+        hire_date = parse_date(cell(row, "hire_date"), date_order)
         separation_text = cell(row, "separation_date")
-        separation_date = parse_date(separation_text) if separation_text else None
+        separation_date = parse_date(separation_text, date_order) if separation_text else None
         if not employee_id:
             issues["missing_employee_id"] += 1
             continue
@@ -243,7 +300,7 @@ def analyze(
         if fte is None:
             issues["invalid_fte"] += 1
             fte = 0.0
-        snapshot_date = parse_date(cell(row, "snapshot_date"))
+        snapshot_date = parse_date(cell(row, "snapshot_date"), date_order)
         if has_snapshots and snapshot_date is None:
             issues["invalid_snapshot_date"] += 1
         key = (employee_id, hire_date)
@@ -275,7 +332,7 @@ def analyze(
     spells = list(spells_by_key.values())
     if not spells:
         excluded = ", ".join(f"{name}: {count:,}" for name, count in issues.most_common()) or "the file has no data rows"
-        raise ValueError(f"No valid employment spells in {len(source_rows):,} source rows ({excluded})")
+        raise ValueError(f"No valid employment spells in {len(source_rows):,} source rows ({excluded}). {DATE_ORDER_HINT}")
     opening = [spell for spell in spells if is_active(spell, dates["opening_date"])]
     closing = [spell for spell in spells if is_active(spell, dates["period_end"])]
     hires = [spell for spell in spells if dates["period_start"] <= spell["hire_date"] <= dates["period_end"]]
@@ -467,6 +524,11 @@ def analyze(
     summary = [
         "# Workforce summary",
         "",
+        *excluded_rows_warning(
+            issues,
+            ("missing_employee_id", "invalid_hire_date", "invalid_separation_date", "separation_before_hire"),
+            len(source_rows),
+        ),
         f"- Reporting period: {dates['period_start'].isoformat()} to {dates['period_end'].isoformat()}",
         f"- Opening headcount: {len(opening):,}; closing headcount: {len(closing):,}; net change: {net_change:+,}",
         f"- Hires: {len(hires):,}; separations: {len(separations):,}; turnover rate: {format_rate(len(separations), average_headcount) or 'N/A'}.{directional_note(average_headcount, 'employees on average')}",

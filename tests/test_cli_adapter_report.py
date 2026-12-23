@@ -158,6 +158,16 @@ class CliAdapterReportTest(unittest.TestCase):
         self.assertIn("Mature hire cohort · n=2, directional", document)
         self.assertNotIn("<script", document)
 
+    def test_gbk_exports_are_read_by_adapter_and_profiler(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "greenhouse.csv"
+            source.write_bytes("Application ID,Stage Name,Stage Entered At,Department\n1,初筛,2026/1/5,销售部\n".encode("gbk"))
+            output = Path(directory) / "events.csv"
+            ADAPTER.adapt(source, output, {})
+            self.assertIn("销售部", output.read_text(encoding="utf-8"))
+            rows, delimiter = load("profile_hr_data").read_delimited(source, None)
+            self.assertEqual((rows[1][1], delimiter), ("初筛", ","))
+
     def test_unified_cli_help(self) -> None:
         result = subprocess.run(
             [sys.executable, str(ROOT / "scripts" / "peoplelens.py"), "--help"],

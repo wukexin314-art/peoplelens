@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import io
 import json
 import math
 import re
@@ -79,7 +80,22 @@ def merge_settings(base: dict[str, Any], override: dict[str, Any]) -> dict[str, 
     return merged
 
 
-def parse_datetime(value: str) -> dt.datetime | None:
+DATE_ORDERS = {"month_first": "%m/%d/%Y", "day_first": "%d/%m/%Y"}
+TIME_FORMATS = ("", " %H:%M", " %H:%M:%S", " %I:%M %p", " %I:%M:%S %p")
+
+
+def parse_local_datetime(text: str, date_order: str) -> dt.datetime | None:
+    """Parse year-first dates, and 01/05/2026 only when date_order says which part is the month."""
+    for date_format in ("%Y/%m/%d", "%Y-%m-%d", DATE_ORDERS.get(date_order)):
+        for time_format in TIME_FORMATS if date_format else ():
+            try:
+                return dt.datetime.strptime(text, date_format + time_format)
+            except ValueError:
+                pass
+    return None
+
+
+def parse_datetime(value: str, date_order: str = "") -> dt.datetime | None:
     text = value.strip()
     if not text:
         return None
@@ -90,17 +106,12 @@ def parse_datetime(value: str) -> dt.datetime | None:
         return parsed
     except ValueError:
         pass
-    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y-%m-%d %H:%M:%S"):
-        try:
-            return dt.datetime.strptime(text, fmt)
-        except ValueError:
-            pass
-    return None
+    return parse_local_datetime(text, date_order)
 
 
 def parse_as_of_datetime(value: str) -> dt.datetime | None:
     parsed = parse_datetime(value)
-    if parsed and re.fullmatch(r"\d{4}[-/]\d{2}[-/]\d{2}", value.strip()):
+    if parsed and re.fullmatch(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}", value.strip()):
         return dt.datetime.combine(parsed.date(), dt.time.max)
     return parsed
 
@@ -136,8 +147,26 @@ def write_csv(path: Path, fieldnames: list[str], rows: Iterable[dict[str, Any]])
         writer.writerows(rows)
 
 
+def decode_text(path: Path) -> str:
+    """Read UTF-8, or the GBK that Chinese Excel writes; refuse anything else instead of garbling it."""
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    try:
+        text = data.decode("gb18030")
+    except UnicodeDecodeError:
+        text = ""
+    # Western encodings can also decode as GB18030, but only into characters outside everyday Chinese.
+    foreign = re.sub(r"[\x00-\x7f]+", "", text)
+    if foreign and len(foreign.encode("gb2312", "ignore")) / 2 >= 0.9 * len(foreign):
+        return text
+    raise ValueError(f"{path.name} is not UTF-8 or GBK text. Save it as CSV UTF-8 and run again.")
+
+
 def read_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
-    with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as handle:
+    with io.StringIO(decode_text(path), newline="") as handle:
         reader = csv.DictReader(handle)
         if reader.fieldnames is None:
             raise ValueError("The input CSV has no header row")
@@ -182,6 +211,8 @@ def validate_settings(settings: dict[str, Any], headers: list[str]) -> None:
         raise ValueError("minimum_cell_size must be a positive integer")
     if settings.get("stage_exit_source", "exit_column") not in {"exit_column", "next_event"}:
         raise ValueError("stage_exit_source must be exit_column or next_event")
+    if settings.get("date_order") not in {None, *DATE_ORDERS}:
+        raise ValueError("date_order must be month_first or day_first")
     cohort = settings.get("cohort", {})
     if not isinstance(cohort, dict):
         raise ValueError("cohort must be an object")
@@ -198,6 +229,24 @@ def validate_settings(settings: dict[str, Any], headers: list[str]) -> None:
     invalid_rules = sorted({str(rule) for rule in rules} - {"entry_stage", "first_known", "latest_known"})
     if invalid_rules:
         raise ValueError(f"Unsupported segment attribution rule: {', '.join(invalid_rules)}")
+
+
+# shortcut: fixed rule-of-thumb share, make it configurable if teams accept more excluded rows.
+EXCLUDED_ROW_WARNING_SHARE = 0.05
+DATE_ORDER_HINT = "For dates such as 01/05/2026, set date_order to month_first or day_first."
+
+
+def excluded_rows_warning(issues: Counter[str], checks: tuple[str, ...], source_rows: int) -> list[str]:
+    counts = {check: issues[check] for check in checks if issues[check]}
+    excluded = sum(counts.values())
+    if not excluded or excluded / source_rows < EXCLUDED_ROW_WARNING_SHARE:
+        return []
+    reasons = ", ".join(f"{check}: {count:,}" for check, count in counts.items())
+    hint = f" {DATE_ORDER_HINT}" if any(check.startswith("invalid_") for check in counts) else ""
+    return [
+        f"> **Warning: {excluded:,} of {source_rows:,} source rows ({excluded / source_rows:.0%}) were excluded, so the figures below may be wrong.** {reasons}.{hint}",
+        "",
+    ]
 
 
 def segment_value(events: list[dict[str, Any]], segment: str, rule: str, entry_stage: str) -> str:
@@ -328,6 +377,7 @@ def analyze(
         source = columns.get(canonical, "")
         return row.get(source, "") if source else ""
 
+    date_order = settings.get("date_order") or ""
     issues: Counter[str] = Counter()
     applications: dict[str, list[dict[str, Any]]] = defaultdict(list)
     terminal_events_by_application: dict[str, list[tuple[dt.datetime, str]]] = defaultdict(list)
@@ -354,8 +404,8 @@ def analyze(
         if stage not in stage_index and not status_outcome:
             issues["unknown_stage"] += 1
             continue
-        entered = parse_datetime(entered_text)
-        exited = parse_datetime(exited_text) if exited_text else None
+        entered = parse_datetime(entered_text, date_order)
+        exited = parse_datetime(exited_text, date_order) if exited_text else None
         if entered is None:
             issues["invalid_stage_entered_at"] += 1
             continue
@@ -398,6 +448,10 @@ def analyze(
         }
         applications[application_id].append(event)
         valid_event_rows += 1
+
+    if not applications:
+        excluded = ", ".join(f"{name}: {count:,}" for name, count in issues.most_common()) or "the file has no data rows"
+        raise ValueError(f"No usable stage events in {len(source_rows):,} source rows ({excluded}). {DATE_ORDER_HINT}")
 
     durations_unreliable = recorded_exits > 0 and zero_length_exits / recorded_exits >= ZERO_DURATION_SHARE
     if durations_unreliable:
@@ -770,6 +824,11 @@ def analyze(
     summary_lines = [
         "# Recruiting funnel summary",
         "",
+        *excluded_rows_warning(
+            issues,
+            ("missing_application_id", "blank_stage", "invalid_stage_entered_at"),
+            len(source_rows),
+        ),
         f"- As-of date: {as_of.date().isoformat()}",
         f"- Source rows: {len(source_rows)}",
         f"- Distinct applications analyzed: {len(applications)}",
@@ -780,6 +839,9 @@ def analyze(
         f"- Data-quality errors: {error_count}; warnings: {warning_count}",
         f"- Suppressed segment rows: {sum(row['suppressed'] == 'true' for row in segment_rows)}",
     ]
+    if issues["unknown_stage"]:
+        # Often intentional, such as requisition-level statuses, so this is a prompt to check rather than a warning.
+        summary_lines.append(f"- Rows with an unmapped status: {issues['unknown_stage']:,}. Check in `mapping_report.csv` that none of them is a real stage.")
     if durations_unreliable:
         summary_lines.append("- Time in stage: not reported, because nearly every stage exit equals its entry. See `exit_equals_entry` in `data_quality.csv`.")
     if bottleneck:

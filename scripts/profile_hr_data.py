@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import io
 import json
 import re
 import sys
@@ -88,14 +89,32 @@ def detect_header_row(rows: list[list[Any]], explicit: int | None) -> int:
     return best_index
 
 
+def decode_text(path: Path) -> str:
+    """Read UTF-8, or the GBK that Chinese Excel writes; refuse anything else instead of garbling it."""
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    try:
+        text = data.decode("gb18030")
+    except UnicodeDecodeError:
+        text = ""
+    # Western encodings can also decode as GB18030, but only into characters outside everyday Chinese.
+    foreign = re.sub(r"[\x00-\x7f]+", "", text)
+    if foreign and len(foreign.encode("gb2312", "ignore")) / 2 >= 0.9 * len(foreign):
+        return text
+    raise ValueError(f"{path.name} is not UTF-8 or GBK text. Save it as CSV UTF-8 and run again.")
+
+
 def read_delimited(path: Path, delimiter: str | None) -> tuple[list[list[Any]], str]:
-    sample = path.read_text(encoding="utf-8-sig", errors="replace")[:65536]
+    text = decode_text(path)
     if delimiter is None:
         try:
-            delimiter = csv.Sniffer().sniff(sample, delimiters=",\t;|").delimiter
+            delimiter = csv.Sniffer().sniff(text[:65536], delimiters=",\t;|").delimiter
         except csv.Error:
             delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
-    with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as handle:
+    with io.StringIO(text, newline="") as handle:
         return [list(row) for row in csv.reader(handle, delimiter=delimiter)], delimiter
 
 
