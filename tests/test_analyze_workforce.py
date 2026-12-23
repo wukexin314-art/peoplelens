@@ -160,6 +160,29 @@ class WorkforceTest(unittest.TestCase):
             self.assertEqual((metrics["period_separations"], metrics["closing_headcount"]), ("0", "1"))
             self.assertEqual(quality["conflicting_separation_dates"], "0")
 
+    def test_active_status_with_a_past_separation_is_flagged(self) -> None:
+        check = "active_status_with_past_separation"
+        rows = [
+            ["id", "hired", "left", "snapshot", "status"],
+            ["E1", "2025-01-01", "2026-02-01", "2026-03-31", "active"],
+            ["E2", "2025-01-01", "2026-02-01", "2026-03-31", "Terminated"],
+            ["E3", "2025-01-01", "", "2026-03-31", "Active"],
+            ["E4", "2025-01-01", "2026-03-01", "2026-01-31", "Active"],  # left after this snapshot
+        ]
+        settings = MODULE.load_json_yaml(ROOT / "configs" / "workforce.example.yaml")
+        settings["segments"] = []
+        settings["columns"] = {"employee_id": "id", "hire_date": "hired", "separation_date": "left", "snapshot_date": "snapshot", "employment_status": "status"}
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "spells.csv"
+            with source.open("w", newline="", encoding="utf-8") as handle:
+                csv.writer(handle).writerows(rows)
+            with self.assertRaisesRegex(ValueError, "active_status_values"):
+                MODULE.analyze(source, settings, Path(directory) / "unset")
+            MODULE.analyze(source, dict(settings, active_status_values=["Active"]), Path(directory) / "output")
+            quality = {row["check"]: row["count"] for row in self.read_rows(Path(directory) / "output" / "data_quality.csv")}
+        self.assertEqual(quality[check], "1")
+        self.assertNotIn(check, self.run_spells([["E1", "2025-01-01", "", ""]])[1])
+
     def test_all_rows_excluded_is_an_error(self) -> None:
         with self.assertRaisesRegex(ValueError, "No valid employment spells in 1 source rows .invalid_hire_date: 1."):
             self.run_spells([["E1", "01/02/2025", "", ""]])

@@ -158,6 +158,9 @@ def validate_settings(settings: dict[str, Any], headers: list[str]) -> dict[str,
         if source and source not in headers:
             raise ValueError(f"Mapped input column not found for {canonical}: {source}")
 
+    if columns.get("employment_status") and not settings.get("active_status_values"):
+        raise ValueError("Mapping employment_status requires active_status_values, such as [\"Active\"]")
+
     as_of = parse_date(str(settings.get("as_of_date", "")))
     period_start = parse_date(str(settings.get("period_start", "")))
     period_end = parse_date(str(settings.get("period_end", "")))
@@ -202,6 +205,8 @@ def analyze(
     segments = list(dict.fromkeys(settings.get("segments", [])))
     voluntary_values = {str(value).strip().casefold() for value in settings.get("voluntary_separation_values", [])}
     involuntary_values = {str(value).strip().casefold() for value in settings.get("involuntary_separation_values", [])}
+
+    active_values = {str(value).strip().casefold() for value in settings.get("active_status_values", [])}
 
     def cell(row: dict[str, str], canonical: str) -> str:
         source = columns.get(canonical, "")
@@ -257,6 +262,12 @@ def analyze(
             "hire_date": hire_date,
             "separation_date": separation_date,
             "separation_type": cell(row, "separation_type") or "Unknown",
+            # A separation dated after the row's own snapshot is still consistent with an active status.
+            "active_after_separation": bool(
+                separation_date
+                and separation_date <= (snapshot_date or dates["as_of"])
+                and cell(row, "employment_status").casefold() in active_values
+            ),
             "fte": fte,
             "segments": {segment: cell(row, segment) or "Unknown" for segment in segments},
         }
@@ -439,6 +450,9 @@ def analyze(
         {"severity": "warning", "check": "invalid_fte", "count": issues["invalid_fte"], "detail": "Invalid FTE values were excluded from FTE totals."},
         {"severity": "info", "check": "unclassified_separations", "count": "" if "unclassified" in hidden_classes and class_counts["unclassified"] else class_counts["unclassified"], "detail": "Period separations not mapped to configured voluntary or involuntary values. Blank means present, but the count is protected."},
     ]
+    if columns.get("employment_status"):
+        active_separated = sum(spell["active_after_separation"] for spell in spells)
+        quality_rows.append({"severity": "warning", "check": "active_status_with_past_separation", "count": active_separated, "detail": "Spells marked active despite a past separation date were counted as separated. Check for rehires or stale dates in the source system."})
     write_csv(write_dir / "data_quality.csv", ["severity", "check", "count", "detail"], quality_rows)
 
     dictionary_rows = [

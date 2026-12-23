@@ -14,6 +14,8 @@ Opening headcount is measured on the day before `period_start`; closing headcoun
 
 If the file stacks several snapshots, map `snapshot_date` in `columns`. The newest snapshot then decides each spell's separation date and segments. Without it, repeated rows for the same employee and hire date keep the latest recorded separation date, and `conflicting_separation_dates` counts the spells that disagreed. An employee who disappears from later snapshots without a separation date still counts as active, so compare headcount with the source system.
 
+If the export has an employment status, map `employment_status` in `columns` and list the active labels in `active_status_values`, such as `["Active", "On leave"]`. The analyzer then warns with `active_status_with_past_separation` when someone is marked active but already has a past separation date. Headcount and turnover still follow the dates, so resolve these records in the source system. An inactive status without a separation date is not flagged.
+
 Dates may be `YYYY-MM-DD` or ISO timestamps; only the calendar date is used. The run stops with an error when no row yields a valid spell.
 
 The input must contain stable employee IDs and hire dates. Optional fields include separation date, separation type, FTE, and configured segments. The analyzer does not reconstruct effective-dated transfers from a single employment-spell row, so segment turnover is descriptive of the stored segment value. Do not interpret it as historical organizational attribution when employees moved during the period.
