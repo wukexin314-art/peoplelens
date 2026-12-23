@@ -32,7 +32,7 @@ To share it with one project's team instead, clone it into `.claude/skills/peopl
 The clone command above installs the latest `main`. To stay on a fixed version instead, clone a release tag:
 
 ```bash
-git clone --branch v0.1.1 https://github.com/wukexin314-art/peoplelens.git ~/.claude/skills/peoplelens
+git clone --branch v0.1.2 https://github.com/wukexin314-art/peoplelens.git ~/.claude/skills/peoplelens
 ```
 
 A pinned copy does not update with `git pull`. To move to another release, run `git -C ~/.claude/skills/peoplelens fetch --tags`, then `git -C ~/.claude/skills/peoplelens checkout <tag>`.
