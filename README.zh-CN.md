@@ -138,6 +138,8 @@ python3 scripts/peoplelens.py adapt-greenhouse greenhouse-stage-changes.csv \
   --output canonical-stage-events.csv
 ```
 
+导出时请加上 **Application rejected at** 字段。Greenhouse 的拒绝信息不在阶段历史里，缺少这一列时，已被拒绝的申请可能会显示为仍在流程中；适配器会给出警告。
+
 阶段名称会保持原样，必须根据组织自己的 Interview Plan 建立映射。Current-pipeline 快照不会被当作完整阶段历史。
 
 转换后的 CSV 仍然是行级招聘数据，可能包含 Application ID、Recruiter 姓名和其他内部字段。应保存在获批的本地位置，只发布聚合结果。

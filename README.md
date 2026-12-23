@@ -142,6 +142,8 @@ python3 scripts/peoplelens.py adapt-greenhouse greenhouse-stage-changes.csv \
   --output canonical-stage-events.csv
 ```
 
+Include the **Application rejected at** field in the export. Greenhouse keeps rejections outside the stage history, so without it rejected applications can look active; the adapter warns when it is missing.
+
 Stage names remain raw and must be mapped to the organization's actual interview plan. Current-pipeline snapshots are intentionally not accepted as a substitute for stage history.
 
 The normalized CSV remains row-level recruiting data and can contain application IDs, recruiter names, and other internal fields. Keep it in an approved local location and publish only aggregate outputs.

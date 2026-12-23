@@ -29,15 +29,16 @@ OUTPUT_COLUMNS = (
 ALIASES = {
     "application_id": ("Application ID",),
     "candidate_id": ("Candidate ID",),
-    "requisition_id": ("Requisition ID", "Job Requisition ID", "Req ID"),
+    "requisition_id": ("Requisition ID", "Job Requisition ID", "Req ID", "Job requisition number"),
     "business_unit": ("Department", "Department Name"),
     "job_level": ("Job Level", "Grade"),
-    "source": ("Source", "Application Source", "Application Source Name"),
-    "recruiter": ("Recruiter", "Recruiter Name", "Primary Recruiter"),
+    "source": ("Source", "Application Source", "Application Source Name", "Source public name", "Source internal name"),
+    "recruiter": ("Recruiter", "Recruiter Name", "Primary Recruiter", "Recruiter full name"),
     "stage": ("Application Stage Name", "Stage Name", "Stage"),
     "stage_entered_at": ("Application Stage Entered At", "Stage Entered At"),
     "stage_exited_at": ("Application Stage Exited At", "Stage Exited At"),
     "stage_outcome": ("Stage Outcome", "Application Stage Outcome"),
+    "rejected_at": ("Application rejected at", "Rejected at"),
 }
 
 
@@ -51,7 +52,7 @@ def parse_overrides(values: list[str]) -> dict[str, str]:
         if "=" not in value:
             raise ValueError("--column must use canonical=source_header")
         canonical, source = (part.strip() for part in value.split("=", 1))
-        if canonical not in OUTPUT_COLUMNS:
+        if canonical not in ALIASES:
             raise ValueError(f"Unknown canonical column: {canonical}")
         if not source:
             raise ValueError(f"Source header cannot be blank for {canonical}")
@@ -62,7 +63,7 @@ def parse_overrides(values: list[str]) -> dict[str, str]:
 def resolve_columns(headers: list[str], overrides: dict[str, str]) -> dict[str, str]:
     lookup = {normalized(header): header for header in headers}
     resolved = {}
-    for canonical in OUTPUT_COLUMNS:
+    for canonical in ALIASES:
         choices = (overrides[canonical],) if canonical in overrides else ALIASES[canonical]
         source = next((lookup.get(normalized(choice)) for choice in choices if normalized(choice) in lookup), None)
         if source:
@@ -86,6 +87,7 @@ def adapt(input_path: Path, output_path: Path, overrides: dict[str, str], force:
         headers = [header.strip() for header in reader.fieldnames]
         resolved = resolve_columns(headers, overrides)
         rows = []
+        rejections: dict[str, dict[str, str]] = {}
         skipped = 0
         for raw in reader:
             row = {name: (raw.get(source) or "").strip() for name, source in resolved.items()}
@@ -93,6 +95,14 @@ def adapt(input_path: Path, output_path: Path, overrides: dict[str, str], force:
                 skipped += 1
                 continue
             rows.append({name: row.get(name, "") for name in OUTPUT_COLUMNS})
+            if row.get("rejected_at"):
+                rejections[row["application_id"]] = dict(
+                    rows[-1], stage="Rejected", stage_entered_at=row["rejected_at"], stage_exited_at="", stage_outcome=""
+                )
+    # Greenhouse keeps the rejection on the application, not in its stage history; the funnel reads it as a closing status row.
+    has_outcomes = "rejected_at" in resolved or "stage_outcome" in resolved or any(normalized(row["stage"]) == "rejected" for row in rows)
+    stage_rows = len(rows)
+    rows.extend(rejections.values())
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{output_path.stem}-", dir=output_path.parent) as directory:
@@ -105,10 +115,14 @@ def adapt(input_path: Path, output_path: Path, overrides: dict[str, str], force:
     return {
         "input_file": input_path.name,
         "output_file": output_path.name,
-        "source_rows": len(rows) + skipped,
+        "source_rows": stage_rows + skipped,
         "output_rows": len(rows),
+        "rejection_rows_added": len(rejections),
         "skipped_missing_required_fields": skipped,
         "resolved_columns": resolved,
+        "warnings": [] if has_outcomes else [
+            "No rejection data found, so rejected applications may look active. Add 'Application rejected at' to the export."
+        ],
     }
 
 

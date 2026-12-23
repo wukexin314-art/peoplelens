@@ -79,6 +79,33 @@ class CliAdapterReportTest(unittest.TestCase):
         self.assertIn("Wait to start", document)
         self.assertNotIn("<script", document)
 
+    def adapt_rows(self, rows: list[list[str]], overrides: dict[str, str] | None = None) -> tuple[dict, list[dict]]:
+        with tempfile.TemporaryDirectory() as directory:
+            source, output = Path(directory) / "export.csv", Path(directory) / "canonical.csv"
+            with source.open("w", newline="", encoding="utf-8") as handle:
+                csv.writer(handle).writerows(rows)
+            manifest = ADAPTER.adapt(source, output, overrides or {})
+            with output.open(newline="", encoding="utf-8") as handle:
+                return manifest, list(csv.DictReader(handle))
+
+    def test_greenhouse_official_names_and_rejections(self) -> None:
+        header = ["Application ID", "Stage name", "Application stage entered at", "Application stage exited at", "Application rejected at", "Source public name", "Recruiter full name", "Job requisition number"]
+        manifest, rows = self.adapt_rows([
+            header,
+            ["A1", "Application Review", "2026-01-01 09:00:00", "2026-01-03 09:00:00", "2026-01-08 09:00:00", "Referral", "Recruiter A", "R1"],
+            ["A1", "Phone Screen", "2026-01-03 09:00:00", "", "2026-01-08 09:00:00", "Referral", "Recruiter A", "R1"],
+            ["A2", "Application Review", "2026-01-02 09:00:00", "", "", "Agency", "Recruiter B", "R2"],
+        ])
+        self.assertEqual((manifest["source_rows"], manifest["output_rows"], manifest["rejection_rows_added"], manifest["warnings"]), (3, 4, 1, []))
+        self.assertEqual((rows[0]["source"], rows[0]["recruiter"], rows[0]["requisition_id"]), ("Referral", "Recruiter A", "R1"))
+        self.assertEqual([(row["application_id"], row["stage_entered_at"]) for row in rows if row["stage"] == "Rejected"], [("A1", "2026-01-08 09:00:00")])
+
+    def test_greenhouse_warns_without_rejection_data(self) -> None:
+        rows = [["Application ID", "Stage name", "Application stage entered at", "Declined"], ["A1", "Phone Screen", "2026-01-01", "2026-01-05"]]
+        self.assertIn("Application rejected at", self.adapt_rows(rows)[0]["warnings"][0])
+        manifest, _ = self.adapt_rows(rows, {"rejected_at": "Declined"})
+        self.assertEqual((manifest["warnings"], manifest["rejection_rows_added"]), ([], 1))
+
     def test_report_only_labels_acceptance_as_wait_to_start(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
