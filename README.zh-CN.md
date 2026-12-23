@@ -30,7 +30,7 @@ git clone https://github.com/wukexin314-art/peoplelens.git ~/.claude/skills/peop
 上面的克隆命令安装的是 `main` 上的最新版。如果想固定在某个版本，克隆对应的版本标签：
 
 ```bash
-git clone --branch v0.1.5 https://github.com/wukexin314-art/peoplelens.git ~/.claude/skills/peoplelens
+git clone --branch v0.1.6 https://github.com/wukexin314-art/peoplelens.git ~/.claude/skills/peoplelens
 ```
 
 固定版本不能用 `git pull` 更新。要换到其他版本，先运行 `git -C ~/.claude/skills/peoplelens fetch --tags`，再运行 `git -C ~/.claude/skills/peoplelens checkout <标签>`。
