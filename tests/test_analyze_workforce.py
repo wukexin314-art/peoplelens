@@ -92,6 +92,78 @@ class WorkforceTest(unittest.TestCase):
         self.assertIn("fewer than 30 employees on average", summary)
         self.assertIn("fewer than 30 mature hires", summary)
 
+    def test_small_separation_types_do_not_hide_safe_class_totals(self) -> None:
+        def run(**counts: int) -> tuple[dict, dict, str]:
+            settings = MODULE.load_json_yaml(ROOT / "configs" / "workforce.example.yaml")
+            settings["segments"] = []
+            settings["columns"] = {"employee_id": "id", "hire_date": "hired", "separation_date": "left", "separation_type": "type"}
+            settings["voluntary_separation_values"] = ["Resignation", "Retirement", "Relocation"]
+            settings["involuntary_separation_values"] = ["Termination", "Layoff"]
+            rows = [[f"S{index}", "2025-01-01", "", ""] for index in range(100)]
+            for kind, count in counts.items():
+                rows += [[f"{kind}{index}", "2025-01-01", "2026-02-01", kind] for index in range(count)]
+            with tempfile.TemporaryDirectory() as directory:
+                source = Path(directory) / "spells.csv"
+                with source.open("w", newline="", encoding="utf-8") as handle:
+                    csv.writer(handle).writerows([["id", "hired", "left", "type"], *rows])
+                output = Path(directory) / "output"
+                MODULE.analyze(source, settings, output)
+                metrics = {row["metric_name"]: row["numerator"] for row in self.read_rows(output / "workforce_metrics.csv")}
+                types = {row["separation_type"]: row["separation_count"] for row in self.read_rows(output / "separation_summary.csv")}
+                quality = {row["check"]: row["count"] for row in self.read_rows(output / "data_quality.csv")}
+            return metrics, types, quality["unclassified_separations"]
+
+        # Relocation is small, but both class totals are safe; Retirement covers it within the voluntary total.
+        metrics, types, unclassified = run(Resignation=20, Retirement=8, Relocation=2, Termination=9, Layoff=6)
+        self.assertEqual((metrics["voluntary_turnover_rate"], metrics["involuntary_turnover_rate"], unclassified), ("30", "15", "0"))
+        self.assertEqual(types, {"Resignation": "20", "Retirement": "", "Relocation": "", "Termination": "9", "Layoff": "6"})
+
+        # A small unclassified group hides the involuntary total too, otherwise it could be subtracted.
+        metrics, types, unclassified = run(Resignation=30, Termination=9, Layoff=6, Correction=2)
+        self.assertEqual((metrics["voluntary_turnover_rate"], metrics["involuntary_turnover_rate"], unclassified), ("30", "", ""))
+        self.assertEqual(types, {"Resignation": "30", "Termination": "9", "Layoff": "", "Correction": ""})
+
+    def run_spells(self, rows: list[list[str]], **columns: str) -> tuple[dict, dict]:
+        settings = MODULE.load_json_yaml(ROOT / "configs" / "workforce.example.yaml")
+        settings["segments"] = []
+        settings["columns"] = {"employee_id": "id", "hire_date": "hired", "separation_date": "left", **columns}
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "spells.csv"
+            with source.open("w", newline="", encoding="utf-8") as handle:
+                csv.writer(handle).writerows([["id", "hired", "left", "snapshot"], *rows])
+            output = Path(directory) / "output"
+            MODULE.analyze(source, settings, output)
+            metrics = {row["metric_name"]: row["value"] for row in self.read_rows(output / "workforce_metrics.csv")}
+            quality = {row["check"]: row["count"] for row in self.read_rows(output / "data_quality.csv")}
+        return metrics, quality
+
+    def test_dates_with_a_time_part_are_accepted(self) -> None:
+        metrics, quality = self.run_spells([
+            ["E1", "2025-01-01T00:00:00.000", "2026-02-01T00:00:00.000", ""],
+            ["E2", "2025-01-01 00:00:00", "", ""],
+            ["E3", "2025-12-31T23:30:00-05:00", "", ""],
+        ])
+        self.assertEqual(quality["invalid_hire_date"], "0")
+        self.assertEqual((metrics["opening_headcount"], metrics["period_separations"]), ("3", "1"))
+
+    def test_repeated_spells_keep_the_latest_information(self) -> None:
+        # The separation is only filled in on a later row, and row order must not matter.
+        rows = [["E1", "2025-01-01", "", "2025-12-31"], ["E1", "2025-01-01", "2026-02-01", "2026-03-31"], ["E2", "2025-01-01", "", "2026-03-31"]]
+        for ordered in (rows, rows[::-1]):
+            metrics, quality = self.run_spells(ordered)
+            self.assertEqual((metrics["period_separations"], metrics["closing_headcount"]), ("1", "1"))
+            self.assertEqual(quality["conflicting_separation_dates"], "1")
+        # With snapshot dates the newest row wins, even when a separation was withdrawn.
+        withdrawn = [["E1", "2025-01-01", "2026-02-01", "2025-12-31"], ["E1", "2025-01-01", "", "2026-03-31"]]
+        for ordered in (withdrawn, withdrawn[::-1]):
+            metrics, quality = self.run_spells(ordered, snapshot_date="snapshot")
+            self.assertEqual((metrics["period_separations"], metrics["closing_headcount"]), ("0", "1"))
+            self.assertEqual(quality["conflicting_separation_dates"], "0")
+
+    def test_all_rows_excluded_is_an_error(self) -> None:
+        with self.assertRaisesRegex(ValueError, "No valid employment spells in 1 source rows .invalid_hire_date: 1."):
+            self.run_spells([["E1", "01/02/2025", "", ""]])
+
     def test_invalid_input_leaves_no_outputs(self) -> None:
         settings = MODULE.load_json_yaml(ROOT / "configs" / "workforce.example.yaml")
         settings["period_end"] = "2027-01-01"

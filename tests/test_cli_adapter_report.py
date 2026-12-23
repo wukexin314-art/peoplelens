@@ -79,6 +79,30 @@ class CliAdapterReportTest(unittest.TestCase):
         self.assertIn("Wait to start", document)
         self.assertNotIn("<script", document)
 
+    def test_report_only_labels_acceptance_as_wait_to_start(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fields = ["stage", "reached_applications", "later_stage_conversion_rate", "median_time_in_stage_days"]
+            with (root / "funnel_summary.csv").open("w", newline="", encoding="utf-8") as handle:
+                csv.writer(handle).writerows([fields, ["applied", 90, "0.6", 1], ["client_interview", 50, "0.5", 9], ["hired", 25, "", ""]])
+            _, _, _, content = REPORT.render_funnel(root)
+        self.assertNotIn("Wait to start", content)
+        self.assertIn("Client Interview · 9 days", content)
+
+    def test_partly_protected_turnover_keeps_the_safe_rate(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with (root / "workforce_metrics.csv").open("w", newline="", encoding="utf-8") as handle:
+                csv.writer(handle).writerows([
+                    ["metric_name", "value", "numerator", "denominator", "suppressed"],
+                    ["turnover_rate", "0.2", 20, 100, "false"],
+                    ["voluntary_turnover_rate", "0.15", 15, 100, "false"],
+                    ["involuntary_turnover_rate", "", "", "", "true"],
+                ])
+            _, _, _, content = REPORT.render_workforce(root)
+        self.assertIn("<span>Voluntary</span><strong>15.0%</strong>", content)
+        self.assertIn("<span>Involuntary</span><strong>Protected</strong>", content)
+
     def test_stage_outcomes_cannot_be_reconstructed_from_stage_totals(self) -> None:
         rows = [
             {"stage": "screened", "outcome": "rejected", "application_count": "7"},

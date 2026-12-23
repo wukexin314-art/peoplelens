@@ -25,6 +25,10 @@ Configure `cohort.start_date`, `cohort.end_date`, and `cohort.minimum_followup_d
 
 Configure `segment_attribution` as `entry_stage`, `first_known`, or `latest_known`, either globally or per segment with a `default` rule. Prefer `entry_stage` for source and originating business-unit attribution; use `latest_known` only for fields such as current ownership when that interpretation is intended. The quality report counts applications whose segment values changed across events.
 
+Many ATS exports log a rejection or withdrawal as its own status row. A status whose name matches a `terminal_outcomes` value (for example `Rejected`) is treated as the end of the application automatically. For other names, map the status to the outcome in `stage_mapping`, such as `"Withdrawn by candidate": "candidate_withdrew"`. A stage entered after the terminal row counts as a reopened application. `mapping_report.csv` marks these statuses `terminal`.
+
+By default a stage ends at `stage_exited_at`. If the export only records the moment of each status change, set `"stage_exit_source": "next_event"` so that a stage ends when the next status begins. When nearly every exit equals its entry, the analyzer withholds time in stage and raises `exit_equals_entry` instead of reporting 0 days.
+
 Use ISO dates and timestamps. Offset-aware timestamps are normalized to UTC. Ambiguous dates such as `03/04/2026` are rejected instead of silently assuming a regional format.
 
 ## Model the funnel before calculating it
@@ -59,6 +63,12 @@ Count distinct eligible applications entering or present in each stage. Label wh
 `distinct applications reaching next stage / distinct eligible applications reaching current stage`
 
 Define how skipped stages, direct hires, reopened applications, and duplicate events are treated.
+
+### Later-stage conversion
+
+`distinct applications reaching any later stage / distinct eligible applications reaching current stage`
+
+When a stage is optional, applications that skip it lower the adjacent rate of the stage before it even though they moved forward. The analyzer therefore reports both rates and ranks the bottleneck on `later_stage_conversion_rate`. A large gap between the two means the next stage is often skipped, not that applications are lost.
 
 ### Cumulative yield
 
@@ -111,7 +121,7 @@ Compare like-for-like cohorts. Role mix, hiring volume, process design, ownershi
 
 ## Recommended outputs
 
-- Funnel table with stage entries, adjacent conversion, cumulative yield, drop-off outcomes, and counts.
+- Funnel table with stage entries, adjacent and later-stage conversion, cumulative yield, drop-off outcomes, and counts.
 - Trend view by stage-entry or application cohort.
 - Time-in-stage chart using median, P75, and aging bands.
 - Current backlog table by stage and age band.

@@ -12,6 +12,7 @@
     "default": "entry_stage",
     "recruiter": "latest_known"
   },
+  "stage_exit_source": "exit_column",
   "stage_order": [
     "applied",
     "screened",
@@ -21,7 +22,7 @@
     "accepted",
     "started"
   ],
-  "generated_at_utc": "2026-11-18T18:36:42.943515+00:00",
+  "generated_at_utc": "2026-12-23T01:06:44.380098+00:00",
   "output_files": [
     "funnel_summary.csv",
     "stage_outcomes.csv",

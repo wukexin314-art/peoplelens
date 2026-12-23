@@ -180,6 +180,8 @@ def validate_settings(settings: dict[str, Any], headers: list[str]) -> None:
     minimum_cell_size = settings.get("minimum_cell_size", 5)
     if not isinstance(minimum_cell_size, int) or minimum_cell_size < 1:
         raise ValueError("minimum_cell_size must be a positive integer")
+    if settings.get("stage_exit_source", "exit_column") not in {"exit_column", "next_event"}:
+        raise ValueError("stage_exit_source must be exit_column or next_event")
     cohort = settings.get("cohort", {})
     if not isinstance(cohort, dict):
         raise ValueError("cohort must be an object")
@@ -253,6 +255,9 @@ def hide_recoverable_groups(groups: list[dict[str, Any]], fields: tuple[str, ...
 # shortcut: fixed rule-of-thumb threshold, make it configurable if a team's policy differs.
 DIRECTIONAL_SAMPLE_SIZE = 30
 
+# shortcut: when this share of exits equals the entry time the export logs status changes, not stage spans; tune if real same-moment exits are common.
+ZERO_DURATION_SHARE = 0.9
+
 
 def protect_stage_detail(rows: list[dict[str, Any]], detail_field: str, minimum: int) -> list[dict[str, Any]]:
     # Stage totals are published in funnel_summary.csv, so any small cell hides that stage's whole breakdown.
@@ -289,6 +294,13 @@ def analyze(
         str(value).strip().casefold()
         for value in settings.get("terminal_outcomes", [])
     }
+
+    def terminal_status(raw_stage: str) -> str:
+        """Return the terminal outcome when an ATS logs it as a status row, such as Rejected."""
+        value = stage_mapping.get(raw_stage.casefold(), raw_stage.replace(" ", "_")).casefold()
+        return value if value in terminal_outcomes else ""
+
+    infer_exits = settings.get("stage_exit_source", "exit_column") == "next_event"
     started_stage = settings.get("started_stage", stage_order[-1])
     as_of = parse_as_of_datetime(str(settings.get("as_of_date", "")))
     if as_of is None:
@@ -318,6 +330,8 @@ def analyze(
 
     issues: Counter[str] = Counter()
     applications: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    terminal_events_by_application: dict[str, list[tuple[dt.datetime, str]]] = defaultdict(list)
+    recorded_exits = zero_length_exits = 0
     seen_rows: Counter[tuple[str, ...]] = Counter()
     raw_stage_counts: Counter[str] = Counter()
     valid_event_rows = 0
@@ -336,7 +350,8 @@ def analyze(
             issues["blank_stage"] += 1
             continue
         stage = stage_mapping.get(raw_stage.casefold())
-        if stage not in stage_index:
+        status_outcome = "" if stage in stage_index else terminal_status(raw_stage)
+        if stage not in stage_index and not status_outcome:
             issues["unknown_stage"] += 1
             continue
         entered = parse_datetime(entered_text)
@@ -347,6 +362,13 @@ def analyze(
         if entered > as_of:
             issues["future_stage_entered_at"] += 1
             continue
+        if status_outcome:
+            terminal_events_by_application[application_id].append((entered, status_outcome))
+            applications.setdefault(application_id, [])  # still counted when it has no other mapped stage
+            valid_event_rows += 1
+            continue
+        if infer_exits:
+            exited_text, exited = "", None
         if exited_text and exited is None:
             issues["invalid_stage_exited_at"] += 1
         if exited and exited < entered:
@@ -357,6 +379,9 @@ def analyze(
             issues["stage_exit_after_as_of"] += 1
             exited = None
             outcome = ""
+        if exited:
+            recorded_exits += 1
+            zero_length_exits += exited == entered
         signature = (application_id, stage, entered_text, exited_text, cell(row, "stage_outcome"))
         seen_rows[signature] += 1
         event = {
@@ -374,6 +399,9 @@ def analyze(
         applications[application_id].append(event)
         valid_event_rows += 1
 
+    durations_unreliable = recorded_exits > 0 and zero_length_exits / recorded_exits >= ZERO_DURATION_SHARE
+    if durations_unreliable:
+        issues["exit_equals_entry"] = zero_length_exits
     issues["duplicate_event_rows"] = sum(count - 1 for count in seen_rows.values() if count > 1)
     reached: dict[str, set[str]] = {stage: set() for stage in stage_order}
     durations: dict[str, list[float]] = {stage: [] for stage in stage_order}
@@ -385,6 +413,7 @@ def analyze(
     eligible_applications: set[str] = set()
     mature_applications: set[str] = set()
     progression: dict[tuple[str, str], set[str]] = defaultdict(set)
+    moved_on: dict[str, set[str]] = defaultdict(set)
 
     for application_id, events in applications.items():
         events.sort(key=lambda event: (event["entered"], event["stage_index"]))
@@ -397,6 +426,16 @@ def analyze(
                 seen_signatures.add(signature)
         events = unique_events
         applications[application_id] = events
+        terminal_rows = sorted(terminal_events_by_application.get(application_id, []))
+        if infer_exits:
+            for index, event in enumerate(events):
+                later = [entered for entered, _ in terminal_rows if entered >= event["entered"]]
+                later.extend(following["entered"] for following in events[index + 1 : index + 2])
+                event["exited"] = min(later, default=None)
+        # A terminal row closes the latest stage unless the application was reopened afterwards.
+        if events and terminal_rows and terminal_rows[-1][0] >= events[-1]["entered"]:
+            events[-1]["outcome"] = terminal_rows[-1][1]
+            events[-1]["exited"] = events[-1]["exited"] or terminal_rows[-1][0]
         previous_index = None
         for event in events:
             if previous_index is not None:
@@ -448,7 +487,8 @@ def analyze(
         terminal_events = [
             event for event in events if event["outcome"] in terminal_outcomes
         ]
-        if len({event["outcome"] for event in terminal_events}) > 1:
+        status_outcomes = {outcome for _, outcome in terminal_events_by_application.get(application_id, [])}
+        if len({event["outcome"] for event in terminal_events} | status_outcomes) > 1:
             issues["multiple_terminal_outcomes"] += 1
 
         if latest["outcome"] in terminal_outcomes:
@@ -466,7 +506,7 @@ def analyze(
             continue
         for event in events:
             reached[event["stage"]].add(application_id)
-            if event["exited"]:
+            if event["exited"] and not durations_unreliable:
                 durations[event["stage"]].append(
                     (event["exited"] - event["entered"]).total_seconds() / 86400
                 )
@@ -484,6 +524,10 @@ def analyze(
                 for next_time in next_times
             ):
                 progression[(current_stage, next_stage)].add(application_id)
+            if current_times and any(
+                event["stage_index"] > index and event["entered"] >= min(current_times) for event in events
+            ):
+                moved_on[current_stage].add(application_id)
 
     first_stage_count = len(reached[stage_order[0]])
     funnel_rows = []
@@ -502,6 +546,9 @@ def analyze(
                 "stage": stage,
                 "reached_applications": current_count,
                 "adjacent_conversion_rate": format_number(adjacent),
+                "later_stage_conversion_rate": format_number(
+                    len(moved_on[stage]) / current_count if next_count is not None and current_count else None
+                ),
                 "cumulative_yield_rate": format_number(cumulative),
                 "terminal_drop_offs": drop_offs,
                 "active_backlog": backlog[stage],
@@ -632,8 +679,8 @@ def analyze(
         {
             "mapping_type": "stage",
             "source_value": raw_stage,
-            "canonical_value": stage_mapping.get(raw_stage.casefold(), ""),
-            "status": "mapped" if raw_stage.casefold() in stage_mapping else "unmapped",
+            "canonical_value": stage_mapping.get(raw_stage.casefold(), "") or terminal_status(raw_stage),
+            "status": "terminal" if stage_mapping.get(raw_stage.casefold()) not in stage_index and terminal_status(raw_stage) else "mapped" if raw_stage.casefold() in stage_mapping else "unmapped",
             "event_count": count,
         }
         for raw_stage, count in sorted(raw_stage_counts.items())
@@ -698,6 +745,7 @@ def analyze(
         quality_row("warning", "blank_stage", issues["blank_stage"], "Rows excluded because the raw stage is blank."),
         quality_row("warning", "unknown_stage", issues["unknown_stage"], "Rows excluded because the raw stage is not mapped."),
         quality_row("warning", "invalid_stage_exited_at", issues["invalid_stage_exited_at"], "Duration was not calculated for invalid exit timestamps."),
+        quality_row("warning", "exit_equals_entry", issues["exit_equals_entry"], "Nearly every stage exit equals its entry, so time in stage is not reported. If each row marks a status change, set stage_exit_source to next_event."),
         quality_row("warning", "duplicate_event_rows", issues["duplicate_event_rows"], "Exact duplicate stage events were counted once."),
         quality_row("warning", "stage_regressions", issues["stage_regressions"], "Applications moved to an earlier canonical stage."),
         quality_row("warning", "missing_first_stage", issues["missing_first_stage"], "Applications without the configured cohort entry stage were excluded from cohort metrics."),
@@ -711,12 +759,12 @@ def analyze(
     ]
     write_csv(write_dir / "data_quality.csv", ["severity", "check", "count", "detail"], quality_rows)
 
-    adjacent_candidates = [
-        (row["stage"], float(row["adjacent_conversion_rate"]), row["reached_applications"])
+    conversion_candidates = [
+        (row["stage"], float(row["later_stage_conversion_rate"]), row["reached_applications"], float(row["adjacent_conversion_rate"]))
         for row in funnel_rows[:-1]
-        if row["adjacent_conversion_rate"]
+        if row["later_stage_conversion_rate"]
     ]
-    bottleneck = min(adjacent_candidates, key=lambda item: item[1]) if adjacent_candidates else None
+    bottleneck = min(conversion_candidates, key=lambda item: item[1]) if conversion_candidates else None
     error_count = sum(row["count"] for row in quality_rows if row["severity"] == "error")
     warning_count = sum(row["count"] for row in quality_rows if row["severity"] == "warning")
     summary_lines = [
@@ -732,9 +780,11 @@ def analyze(
         f"- Data-quality errors: {error_count}; warnings: {warning_count}",
         f"- Suppressed segment rows: {sum(row['suppressed'] == 'true' for row in segment_rows)}",
     ]
+    if durations_unreliable:
+        summary_lines.append("- Time in stage: not reported, because nearly every stage exit equals its entry. See `exit_equals_entry` in `data_quality.csv`.")
     if bottleneck:
         summary_lines.append(
-            f"- Lowest adjacent-stage conversion starts at `{bottleneck[0]}`: {bottleneck[1]:.1%} (n={bottleneck[2]})."
+            f"- Lowest stage conversion starts at `{bottleneck[0]}`: {bottleneck[1]:.1%} reached any later stage and {bottleneck[3]:.1%} the next stage (n={bottleneck[2]})."
             + (f" Treat this as directional: fewer than {DIRECTIONAL_SAMPLE_SIZE} applications reached this stage." if bottleneck[2] < DIRECTIONAL_SAMPLE_SIZE else "")
         )
     summary_lines.extend(
@@ -756,6 +806,7 @@ def analyze(
         "minimum_followup_days": minimum_followup_days,
         "minimum_cell_size": minimum_cell_size,
         "segment_attribution": segment_attribution,
+        "stage_exit_source": "next_event" if infer_exits else "exit_column",
         "stage_order": stage_order,
         "generated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "output_files": list(OUTPUT_FILES),

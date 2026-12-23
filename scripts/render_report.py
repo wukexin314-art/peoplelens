@@ -142,12 +142,17 @@ def render_funnel(directory: Path) -> tuple[str, str, str, str]:
     yield_rate = starts / applications if applications else 0
     backlog = sum(int(row.get("active_backlog", "0")) for row in rows)
     maximum = max((int(row["reached_applications"]) for row in rows), default=1)
-    adjacent = [row for row in rows if row.get("adjacent_conversion_rate")]
-    bottleneck = min(adjacent, key=lambda row: number(row["adjacent_conversion_rate"])) if adjacent else None
+    # Rank on reaching any later stage, so optional stages that people skip do not look like bottlenecks. Older outputs lack the column.
+    rate = "later_stage_conversion_rate" if "later_stage_conversion_rate" in first else "adjacent_conversion_rate"
+    rate_label = "reach a later stage" if rate.startswith("later") else "next-stage conversion"
+    comparable = [row for row in rows if row.get(rate)]
+    bottleneck = min(comparable, key=lambda row: number(row[rate])) if comparable else None
     bottleneck_n = int(bottleneck["reached_applications"]) if bottleneck else 0
     small_note = f" · n={bottleneck_n}, directional" if bottleneck and bottleneck_n < DIRECTIONAL_SAMPLE_SIZE else ""
-    # The stage before the final start stage measures the wait until the start date (notice period), not process delay.
-    process_rows, pre_start = (rows[:-2], rows[-2]) if len(rows) > 2 else (rows, None)
+    # Time in an acceptance stage is the wait until the start date (notice period), not process delay.
+    # shortcut: recognised by stage name, add a config option if teams name this stage differently.
+    pre_start = rows[-2] if len(rows) > 2 and "accept" in rows[-2]["stage"].casefold() else None
+    process_rows = rows[:-2] if pre_start else rows[:-1]
     longest = max(process_rows, key=lambda row: number(row.get("median_time_in_stage_days"))) if process_rows else None
 
     cards = "".join(
@@ -158,7 +163,7 @@ def render_funnel(directory: Path) -> tuple[str, str, str, str]:
             card(
                 "Primary bottleneck",
                 label(bottleneck["stage"]) if bottleneck else "N/A",
-                f"{number(bottleneck['adjacent_conversion_rate']):.1%} next-stage conversion{small_note}" if bottleneck else "No comparable stages",
+                f"{number(bottleneck[rate]):.1%} {rate_label}{small_note}" if bottleneck else "No comparable stages",
             ),
         ]
     )
@@ -166,7 +171,7 @@ def render_funnel(directory: Path) -> tuple[str, str, str, str]:
     journey = []
     for index, row in enumerate(rows, 1):
         reached = int(row["reached_applications"])
-        conversion = row.get("adjacent_conversion_rate", "")
+        conversion = row.get(rate, "")
         width = reached / maximum * 100 if maximum else 0
         stage_label = label(row["stage"])
         conversion_label = display_value(conversion, True) if conversion else "Final stage"
@@ -182,7 +187,7 @@ def render_funnel(directory: Path) -> tuple[str, str, str, str]:
     insight_items = []
     if bottleneck:
         insight_items.append(
-            f"<li><span>Bottleneck</span><strong>{esc(label(bottleneck['stage']))} converts at {number(bottleneck['adjacent_conversion_rate']):.1%}{esc(small_note)}</strong></li>"
+            f"<li><span>Bottleneck</span><strong>{esc(label(bottleneck['stage']))} converts at {number(bottleneck[rate]):.1%}{esc(small_note)}</strong></li>"
         )
     if longest and longest.get("median_time_in_stage_days"):
         insight_items.append(
@@ -208,7 +213,7 @@ def render_funnel(directory: Path) -> tuple[str, str, str, str]:
     bottleneck_label = label(bottleneck["stage"]) if bottleneck else "the lowest-converting stage"
     small_caveat = f" Only {bottleneck_n} applications reached this stage, so treat the ranking as directional." if small_note else ""
     content = (
-        f'<div class=decision-strip><span>Decision snapshot</span><p>The lowest adjacent conversion begins at <b>{esc(bottleneck_label)}</b>; review this transition while monitoring {backlog:,} active records.{esc(small_caveat)}</p></div>'
+        f'<div class=decision-strip><span>Decision snapshot</span><p>The lowest stage conversion begins at <b>{esc(bottleneck_label)}</b>; review this transition while monitoring {backlog:,} active records.{esc(small_caveat)}</p></div>'
         f"<div class=metric-grid>{cards}</div>"
         + section("Candidate journey", "Funnel", "".join(journey), "Stage reach, speed, and active backlog")
         + f'<div class=two-col>{section("What stands out", "Interpretation", insights)}{section("Quality gate", "Trust", quality_panel(directory))}</div>'
@@ -216,7 +221,7 @@ def render_funnel(directory: Path) -> tuple[str, str, str, str]:
         + section(
             "Detailed metric table",
             "Audit trail",
-            table(["stage", "reached_applications", "adjacent_conversion_rate", "cumulative_yield_rate", "terminal_drop_offs", "active_backlog", "median_time_in_stage_days", "p75_time_in_stage_days"], rows, "Funnel detail"),
+            table(["stage", "reached_applications", "adjacent_conversion_rate", *(["later_stage_conversion_rate"] if rate.startswith("later") else []), "cumulative_yield_rate", "terminal_drop_offs", "active_backlog", "median_time_in_stage_days", "p75_time_in_stage_days"], rows, "Funnel detail"),
         )
     )
     return "Recruiting funnel", "Talent acquisition", scope, content
@@ -263,8 +268,11 @@ def render_workforce(directory: Path) -> tuple[str, str, str, str]:
     )
 
     separation_types = optional_csv(directory, "separation_summary.csv")
-    composition_protected = any(row.get("suppressed") == "true" for row in separation_types)
-    if composition_protected:
+    class_metrics = ("voluntary_turnover_rate", "involuntary_turnover_rate")
+    protected_metrics = {row["metric_name"] for row in metrics if row["metric_name"] in class_metrics and row.get("suppressed") == "true"}
+    if "suppressed" not in first and any(row.get("suppressed") == "true" for row in separation_types):
+        protected_metrics = set(class_metrics)  # older outputs did not protect these rates themselves
+    if len(protected_metrics) == len(class_metrics):
         composition = (
             '<div class=protected-panel><div class=lock-mark aria-hidden=true>×</div><strong>Breakdown protected</strong>'
             '<p>Voluntary and involuntary composition is hidden because one or more cells fall below the configured privacy threshold.</p></div>'
@@ -275,8 +283,8 @@ def render_workforce(directory: Path) -> tuple[str, str, str, str]:
         donut_end = min(100, (voluntary_share + involuntary_share) * 100)
         composition = (
             f'<div class=donut style="--vol:{voluntary_share * 100:.1f}%;--end:{donut_end:.1f}%"><div><strong>{turnover:.1%}</strong><span>Total turnover</span></div></div>'
-            f'<ul class=legend><li><i class=voluntary></i><span>Voluntary</span><strong>{voluntary:.1%}</strong></li>'
-            f'<li><i class=involuntary></i><span>Involuntary</span><strong>{involuntary:.1%}</strong></li></ul>'
+            f'<ul class=legend><li><i class=voluntary></i><span>Voluntary</span><strong>{"Protected" if class_metrics[0] in protected_metrics else f"{voluntary:.1%}"}</strong></li>'
+            f'<li><i class=involuntary></i><span>Involuntary</span><strong>{"Protected" if class_metrics[1] in protected_metrics else f"{involuntary:.1%}"}</strong></li></ul>'
         )
     retention_panel = (
         f'<div class=retention-score><strong>{esc(display_value(lookup.get(retention_name, ""), True))}</strong><span>{esc(retention_days)}-day mature-cohort retention · {esc(retention_note)}</span></div>'
@@ -289,10 +297,9 @@ def render_workforce(directory: Path) -> tuple[str, str, str, str]:
     separation_body = table(["separation_type", "separation_count", "share_of_separations", "suppressed"], separation_types, "Separation mix") if separation_types else "<p class=quiet>No period separations were recorded.</p>"
     movement_body = f"<div class=movement-chart>{movement}</div>"
     display_metrics = [dict(row) for row in metrics]
-    if composition_protected:
-        for row in display_metrics:
-            if row["metric_name"] in {"voluntary_turnover_rate", "involuntary_turnover_rate"}:
-                row.update(value="", numerator="", denominator="")
+    for row in display_metrics:
+        if row["metric_name"] in protected_metrics:
+            row.update(value="", numerator="", denominator="")
     metric_body = table(["metric_name", "value", "numerator", "denominator"], display_metrics, "Workforce metrics")
     content = (
         f'<div class=decision-strip><span>Decision snapshot</span><p>Headcount closed at <b>{closing:,.0f}</b>, a <b>{growth:+.1%}</b> change from opening. Hiring exceeded separations by <b>{hires - separations:+,.0f}</b> employment spells.</p></div>'

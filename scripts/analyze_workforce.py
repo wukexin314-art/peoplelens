@@ -66,6 +66,11 @@ def parse_date(value: str) -> dt.date | None:
     try:
         return dt.date.fromisoformat(text)
     except ValueError:
+        pass
+    try:
+        # HRIS exports often add a midnight time; keep the calendar date as written rather than shifting time zones.
+        return dt.datetime.fromisoformat(text.replace("Z", "+00:00")).date()
+    except ValueError:
         return None
 
 
@@ -203,7 +208,9 @@ def analyze(
         return row.get(source, "") if source else ""
 
     issues: Counter[str] = Counter()
+    has_snapshots = bool(columns.get("snapshot_date"))
     spells_by_key: dict[tuple[str, dt.date], dict[str, Any]] = {}
+    conflicting_spells: set[tuple[str, dt.date]] = set()
     for row in source_rows:
         employee_id = cell(row, "employee_id")
         hire_date = parse_date(cell(row, "hire_date"))
@@ -231,12 +238,22 @@ def analyze(
         if fte is None:
             issues["invalid_fte"] += 1
             fte = 0.0
+        snapshot_date = parse_date(cell(row, "snapshot_date"))
+        if has_snapshots and snapshot_date is None:
+            issues["invalid_snapshot_date"] += 1
         key = (employee_id, hire_date)
+        # Newest snapshot wins; without snapshot dates, a recorded separation beats a blank one.
+        rank = (snapshot_date or dt.date.min, separation_date or dt.date.min)
         if key in spells_by_key:
             issues["duplicate_employment_spell"] += 1
-            continue
+            previous = spells_by_key[key]
+            if not has_snapshots and previous["separation_date"] != separation_date:
+                conflicting_spells.add(key)
+            if rank <= previous["rank"]:
+                continue
         spells_by_key[key] = {
             "employee_id": employee_id,
+            "rank": rank,
             "hire_date": hire_date,
             "separation_date": separation_date,
             "separation_type": cell(row, "separation_type") or "Unknown",
@@ -245,6 +262,9 @@ def analyze(
         }
 
     spells = list(spells_by_key.values())
+    if not spells:
+        excluded = ", ".join(f"{name}: {count:,}" for name, count in issues.most_common()) or "the file has no data rows"
+        raise ValueError(f"No valid employment spells in {len(source_rows):,} source rows ({excluded})")
     opening = [spell for spell in spells if is_active(spell, dates["opening_date"])]
     closing = [spell for spell in spells if is_active(spell, dates["period_end"])]
     hires = [spell for spell in spells if dates["period_start"] <= spell["hire_date"] <= dates["period_end"]]
@@ -254,21 +274,32 @@ def analyze(
     ]
     average_headcount = (len(opening) + len(closing)) / 2
     net_change = len(closing) - len(opening)
-    voluntary = sum(spell["separation_type"].casefold() in voluntary_values for spell in separations)
-    involuntary = sum(spell["separation_type"].casefold() in involuntary_values for spell in separations)
-    unclassified = len(separations) - voluntary - involuntary
+
+    def separation_class(value: str) -> str:
+        if value.casefold() in voluntary_values:
+            return "voluntary"
+        return "involuntary" if value.casefold() in involuntary_values else "unclassified"
 
     separation_counts = Counter(spell["separation_type"] for spell in separations)
     separation_groups = [
         {
             "value": value,
+            "class": separation_class(value),
             "count": count,
             "suppression_reason": "small_cell" if 0 < count < dates["minimum"] else "",
         }
         for value, count in sorted(separation_counts.items(), key=lambda item: (-item[1], item[0]))
     ]
-    hide_recoverable_groups(separation_groups, ("count",), dates["minimum"])
-    composition_protected = any(group["suppression_reason"] for group in separation_groups)
+    class_groups = []
+    for name in ("voluntary", "involuntary", "unclassified"):
+        count = sum(group["count"] for group in separation_groups if group["class"] == name)
+        class_groups.append({"value": name, "count": count, "suppression_reason": "small_cell" if 0 < count < dates["minimum"] or 0 < len(separations) < dates["minimum"] else ""})
+    hide_recoverable_groups(class_groups, ("count",), dates["minimum"])
+    class_counts = {group["value"]: group["count"] for group in class_groups}
+    hidden_classes = {group["value"] for group in class_groups if group["suppression_reason"]}
+    # Each published class total is a public subtotal, so its types must be safe on their own; hidden classes share one remainder.
+    for names in (*({name} for name in class_counts if name not in hidden_classes), hidden_classes):
+        hide_recoverable_groups([group for group in separation_groups if group["class"] in names], ("count",), dates["minimum"])
 
     mature_cutoff = dates["as_of"] - dt.timedelta(days=dates["early_days"])
     hire_cohort = hires
@@ -288,8 +319,8 @@ def analyze(
         ("headcount_growth_rate", format_rate(net_change, len(opening)), net_change, len(opening)),
         ("average_headcount_approximation", f"{average_headcount:.2f}", len(opening) + len(closing), 2),
         ("turnover_rate", format_rate(len(separations), average_headcount), len(separations), average_headcount),
-        ("voluntary_turnover_rate", format_rate(voluntary, average_headcount), voluntary, average_headcount),
-        ("involuntary_turnover_rate", format_rate(involuntary, average_headcount), involuntary, average_headcount),
+        ("voluntary_turnover_rate", format_rate(class_counts["voluntary"], average_headcount), class_counts["voluntary"], average_headcount),
+        ("involuntary_turnover_rate", format_rate(class_counts["involuntary"], average_headcount), class_counts["involuntary"], average_headcount),
         ("closing_fte", f"{sum(spell['fte'] for spell in closing):.2f}", None, None),
         (f"early_attrition_{dates['early_days']}_day_rate", format_rate(len(early_separations), len(mature_hires)), len(early_separations), len(mature_hires)),
         (f"retention_{dates['early_days']}_day_rate", format_rate(len(mature_hires) - len(early_separations), len(mature_hires)), len(mature_hires) - len(early_separations), len(mature_hires)),
@@ -307,10 +338,9 @@ def analyze(
         }
         for name, value, numerator, denominator in metrics
     ]
-    if composition_protected:
-        for row in metric_rows:
-            if row["metric_name"] in {"voluntary_turnover_rate", "involuntary_turnover_rate"}:
-                row.update(value="", numerator="", denominator="", suppressed="true")
+    for row in metric_rows:
+        if row["metric_name"].removesuffix("_turnover_rate") in hidden_classes:
+            row.update(value="", numerator="", denominator="", suppressed="true")
     write_csv(
         write_dir / "workforce_metrics.csv",
         ["metric_name", "value", "numerator", "denominator", "period_start", "period_end", "as_of_date", "suppressed"],
@@ -401,11 +431,13 @@ def analyze(
         {"severity": "error", "check": "invalid_hire_date", "count": issues["invalid_hire_date"], "detail": "Rows excluded because hire_date is invalid."},
         {"severity": "error", "check": "invalid_separation_date", "count": issues["invalid_separation_date"], "detail": "Rows excluded because separation_date is invalid."},
         {"severity": "error", "check": "separation_before_hire", "count": issues["separation_before_hire"], "detail": "Rows excluded because separation precedes hire."},
-        {"severity": "warning", "check": "duplicate_employment_spell", "count": issues["duplicate_employment_spell"], "detail": "Duplicate employee_id and hire_date spells were counted once."},
+        {"severity": "info" if has_snapshots else "warning", "check": "duplicate_employment_spell", "count": issues["duplicate_employment_spell"], "detail": "Repeated employee_id and hire_date rows were counted once, using the newest snapshot." if has_snapshots else "Repeated employee_id and hire_date rows were counted once. Map snapshot_date if the file holds several snapshots."},
+        {"severity": "warning", "check": "conflicting_separation_dates", "count": len(conflicting_spells), "detail": "Repeated spells disagreed on the separation date; the latest recorded date was used."},
+        {"severity": "warning", "check": "invalid_snapshot_date", "count": issues["invalid_snapshot_date"], "detail": "Rows with an invalid snapshot_date were used only when no dated snapshot exists for the spell."},
         {"severity": "warning", "check": "future_hire_date", "count": issues["future_hire_date"], "detail": "Rows with hire dates after as_of_date were excluded."},
         {"severity": "warning", "check": "future_separation_date", "count": issues["future_separation_date"], "detail": "Future separations were treated as not yet separated."},
         {"severity": "warning", "check": "invalid_fte", "count": issues["invalid_fte"], "detail": "Invalid FTE values were excluded from FTE totals."},
-        {"severity": "info", "check": "unclassified_separations", "count": "" if composition_protected and unclassified else unclassified, "detail": "Period separations not mapped to configured voluntary or involuntary values. Blank means present, but the count is protected."},
+        {"severity": "info", "check": "unclassified_separations", "count": "" if "unclassified" in hidden_classes and class_counts["unclassified"] else class_counts["unclassified"], "detail": "Period separations not mapped to configured voluntary or involuntary values. Blank means present, but the count is protected."},
     ]
     write_csv(write_dir / "data_quality.csv", ["severity", "check", "count", "detail"], quality_rows)
 

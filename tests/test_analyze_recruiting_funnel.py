@@ -226,6 +226,72 @@ class RecruitingFunnelTest(unittest.TestCase):
         # A source without starts is no cover for one with 2 starts.
         self.assertEqual(visible_sources({"Big": (50, 20), "NoStarts": (10, 0), "FewStarts": (12, 2)}), {"NoStarts"})
 
+    def test_terminal_status_rows_and_inferred_exits(self) -> None:
+        def row(application, stage, day):
+            stamp = f"2026-01-{day:02d}T09:00:00"
+            return {"application_id": application, "stage": stage, "stage_entered_at": stamp, "stage_exited_at": stamp}
+
+        rows = [
+            row("A1", "Applied", 1), row("A1", "Screened", 4), row("A1", "Rejected", 10),
+            row("A2", "Applied", 1), row("A2", "Screened", 6), row("A2", "Pulled out", 8),
+            row("A3", "Applied", 1), row("A3", "Rejected", 3), row("A3", "Screened", 5),
+            row("A4", "Applied", 1), row("A4", "Rejected", 2),
+        ]
+        settings = self.settings()
+        settings["cohort"] = {"minimum_followup_days": 0}
+        settings["minimum_cell_size"] = 1
+        settings["stage_mapping"] = dict(settings["stage_mapping"], **{"Pulled out": "candidate_withdrew"})
+
+        def run(**extra):
+            _, output = self.run_rows(rows, dict(settings, **extra))
+            funnel = {item["stage"]: item for item in self.read_rows(output / "funnel_summary.csv")}
+            quality = {item["check"]: int(item["count"]) for item in self.read_rows(output / "data_quality.csv")}
+            outcomes = {(item["stage"], item["outcome"]): item["application_count"] for item in self.read_rows(output / "stage_outcomes.csv")}
+            mapping = {item["source_value"]: item["status"] for item in self.read_rows(output / "mapping_report.csv")}
+            return funnel, quality, outcomes, mapping, (output / "analysis_summary.md").read_text(encoding="utf-8")
+
+        # Entry equals exit on every row: durations are withheld, never shown as 0.00.
+        funnel, quality, outcomes, mapping, summary = run()
+        self.assertEqual(outcomes, {("applied", "rejected"): "1", ("screened", "candidate_withdrew"): "1", ("screened", "rejected"): "1"})
+        self.assertEqual((mapping["Rejected"], mapping["Pulled out"], mapping["Applied"]), ("terminal", "terminal", "mapped"))
+        self.assertEqual(quality["unknown_stage"], 0)
+        self.assertEqual(quality["exit_equals_entry"], 7)
+        self.assertEqual(funnel["screened"]["median_time_in_stage_days"], "")
+        self.assertIn("Time in stage: not reported", summary)
+
+        # A3 was reopened after its rejection, so it is still open in Screened.
+        funnel, quality, _, _, _ = run(stage_exit_source="next_event")
+        self.assertEqual(quality["exit_equals_entry"], 0)
+        self.assertEqual(funnel["applied"]["median_time_in_stage_days"], "2.50")
+        self.assertEqual(funnel["screened"]["median_time_in_stage_days"], "4.00")
+        self.assertEqual(funnel["screened"]["active_backlog"], "1")
+
+    def test_skipped_stage_does_not_look_like_the_bottleneck(self) -> None:
+        def path(application, *stages):
+            return [
+                {"application_id": application, "stage": stage, "stage_entered_at": f"2026-01-{day:02d}"}
+                for day, stage in enumerate(stages, 1)
+            ]
+
+        # Three of four screened applications skip Assessment; only one of four interviews leads to an offer.
+        rows = [
+            *path("A1", "Applied", "Screened", "Assessment", "Interview", "Offer"),
+            *path("A2", "Applied", "Screened", "Interview"),
+            *path("A3", "Applied", "Screened", "Interview"),
+            *path("A4", "Applied", "Screened", "Interview"),
+        ]
+        settings = self.settings()
+        settings["cohort"] = {"minimum_followup_days": 0}
+        settings["stage_order"] = ["applied", "screened", "assessed", "interviewed", "offered"]
+        settings["started_stage"] = "offered"
+        settings["stage_mapping"] = {key: value for key, value in settings["stage_mapping"].items() if value in settings["stage_order"]}
+        settings["metrics"] = []
+        _, output = self.run_rows(rows, settings)
+        funnel = {row["stage"]: row for row in self.read_rows(output / "funnel_summary.csv")}
+        self.assertEqual((funnel["screened"]["adjacent_conversion_rate"], funnel["screened"]["later_stage_conversion_rate"]), ("0.2500", "1.0000"))
+        self.assertEqual(funnel["offered"]["later_stage_conversion_rate"], "")
+        self.assertIn("starts at `interviewed`: 25.0%", (output / "analysis_summary.md").read_text(encoding="utf-8"))
+
     def test_cohort_window_and_maturity(self) -> None:
         settings = self.settings()
         settings["cohort"] = {

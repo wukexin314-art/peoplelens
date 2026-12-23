@@ -70,7 +70,7 @@ Stop and explain the limitation when a missing key, ambiguous definition, or inc
 
 ## Interpret responsibly
 
-Describe what changed, where, how large the change is, and how confident the analysis is. "Bottleneck" can mean the lowest conversion or the slowest stage, so when asked for one, report both the lowest adjacent conversion (with the number of records that reached it) and the slowest process stage, and say which one you lead with. Offer plausible drivers as hypotheses, not facts, unless the data directly supports them. Prefer operational next steps such as validating a process stage, reviewing a cohort, or improving data capture.
+Describe what changed, where, how large the change is, and how confident the analysis is. "Bottleneck" can mean the lowest conversion or the slowest stage, so when asked for one, report both the lowest conversion (with the number of records that reached it; use the rate to any later stage when the next stage can be skipped) and the slowest process stage, and say which one you lead with. Offer plausible drivers as hypotheses, not facts, unless the data directly supports them. Prefer operational next steps such as validating a process stage, reviewing a cohort, or improving data capture.
 
 Keep analysis findings and reports at the aggregate level; tracker change logs are the exception, since they work record by record. Do not describe the status, dates or age of a single application or employee (for example, "one interview has been open for 7 weeks"), because in a small team that singles out a person. Report stalled work as counts by stage or aging band, and suggest the user follow up on specific records in their own ATS or HRIS.
 

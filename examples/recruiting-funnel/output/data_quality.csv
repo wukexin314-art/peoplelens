@@ -6,6 +6,7 @@ warning,future_stage_entered_at,0,Rows after the as-of timestamp were excluded.
 warning,blank_stage,0,Rows excluded because the raw stage is blank.
 warning,unknown_stage,0,Rows excluded because the raw stage is not mapped.
 warning,invalid_stage_exited_at,0,Duration was not calculated for invalid exit timestamps.
+warning,exit_equals_entry,0,"Nearly every stage exit equals its entry, so time in stage is not reported. If each row marks a status change, set stage_exit_source to next_event."
 warning,duplicate_event_rows,0,Exact duplicate stage events were counted once.
 warning,stage_regressions,0,Applications moved to an earlier canonical stage.
 warning,missing_first_stage,0,Applications without the configured cohort entry stage were excluded from cohort metrics.

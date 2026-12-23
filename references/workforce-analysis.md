@@ -8,9 +8,13 @@ python3 scripts/analyze_workforce.py INPUT.csv \
   --output-dir OUTPUT_DIR
 ```
 
-The analyzer calculates opening and closing headcount, period hires and separations, net change, headcount growth, approximate turnover, closing FTE, separation mix, and mature-cohort early attrition and retention. It produces aggregate-only segment results with small-cell and complementary suppression. When any separation type is protected, voluntary and involuntary turnover are blank in every output. Rates based on fewer than 30 employees or mature hires are labeled directional.
+The analyzer calculates opening and closing headcount, period hires and separations, net change, headcount growth, approximate turnover, closing FTE, separation mix, and mature-cohort early attrition and retention. It produces aggregate-only segment results with small-cell and complementary suppression. Voluntary and involuntary turnover are shown when their totals are safe, even if a detailed separation type is hidden. If the voluntary, involuntary, or unclassified total is below the minimum, it is blank in every output, together with any other total needed to stop recovery by subtraction. Rates based on fewer than 30 employees or mature hires are labeled directional.
 
 Opening headcount is measured on the day before `period_start`; closing headcount is measured on `period_end`. Turnover uses period separations divided by `(opening headcount + closing headcount) / 2` and labels that denominator as an approximation. Use regular snapshots instead when available.
+
+If the file stacks several snapshots, map `snapshot_date` in `columns`. The newest snapshot then decides each spell's separation date and segments. Without it, repeated rows for the same employee and hire date keep the latest recorded separation date, and `conflicting_separation_dates` counts the spells that disagreed. An employee who disappears from later snapshots without a separation date still counts as active, so compare headcount with the source system.
+
+Dates may be `YYYY-MM-DD` or ISO timestamps; only the calendar date is used. The run stops with an error when no row yields a valid spell.
 
 The input must contain stable employee IDs and hire dates. Optional fields include separation date, separation type, FTE, and configured segments. The analyzer does not reconstruct effective-dated transfers from a single employment-spell row, so segment turnover is descriptive of the stored segment value. Do not interpret it as historical organizational attribution when employees moved during the period.
 
