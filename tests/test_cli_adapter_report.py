@@ -159,6 +159,51 @@ class CliAdapterReportTest(unittest.TestCase):
         self.assertIn("Mature hire cohort · n=2, directional", document)
         self.assertNotIn("<script", document)
 
+    def test_opm_report_renders_the_reference_run(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "opm-report.html"
+            REPORT.render(ROOT / "examples" / "public-data-validation" / "opm-workforce-flow" / "expected", report)
+            document = report.read_text(encoding="utf-8")
+
+        self.assertIn("Federal workforce flow", document)
+        self.assertIn("Accessions exceeded separations by <b>8,018</b> personnel actions", document)
+        self.assertIn("not headcount growth or turnover", document)
+        self.assertIn("<strong>50.4%</strong><small>NEW HIRE - COMPETITIVE SERVICE APPOINTMENT</small>", document)
+        self.assertIn("53 of 88 groups are protected and not listed", document)
+        self.assertNotIn("AFRICAN DEVELOPMENT FOUNDATION", document)
+        self.assertIn("5 checks completed with no errors or warnings", document)
+        self.assertNotIn("<script", document)
+
+    def test_opm_report_hides_small_months_and_protected_counts(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = {
+                "monthly_flow.csv": [
+                    ["effective_month", "accessions", "separations", "net_action_flow"],
+                    ["2026-05", 41, 3, 38],
+                    ["2026-06", 47, 58, -11],
+                    ["2026-07", 900, 700, 200],
+                ],
+                "category_summary.csv": [
+                    ["event_type", "category", "action_count", "share_of_event_type", "suppressed", "suppression_reason", "minimum_cell_size"],
+                    ["accessions", "NEW HIRE", "", "", "true", "small_cell", 5],
+                ],
+                "data_quality.csv": [["severity", "check", "count", "detail"], ["warning", "blank_category", "", "Protected."]],
+            }
+            for name, rows in files.items():
+                with (root / name).open("w", newline="", encoding="utf-8") as handle:
+                    csv.writer(handle).writerows(rows)
+            months = REPORT.protected_months(REPORT.read_csv(root / "monthly_flow.csv"), 5)
+            _, _, _, content = REPORT.render_opm(root)
+
+        # May is small; June is hidden too, because the period total minus June and July would give May.
+        self.assertEqual([row["suppressed"] for row in months], ["true", "true", "false"])
+        self.assertNotIn("+38", content)
+        self.assertNotIn("-11", content)
+        self.assertIn('aria-label="2026-05 separations: Protected"', content)
+        self.assertIn('aria-label="NEW HIRE: Protected"', content)
+        self.assertIn("Review advised", content)
+
     def test_gbk_exports_are_read_by_adapter_and_profiler(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "greenhouse.csv"

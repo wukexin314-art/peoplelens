@@ -148,7 +148,7 @@ Stage names remain raw and must be mapped to the organization's actual interview
 
 The normalized CSV remains row-level recruiting data and can contain application IDs, recruiter names, and other internal fields. Keep it in an approved local location and publish only aggregate outputs.
 
-Render any recruiting-funnel or workforce output directory as a self-contained aggregate HTML report:
+Render any recruiting-funnel, workforce, or OPM output directory as a self-contained aggregate HTML report:
 
 ```bash
 python3 scripts/peoplelens.py report /tmp/peoplelens-workforce \
