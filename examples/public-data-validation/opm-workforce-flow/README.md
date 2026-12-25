@@ -37,6 +37,16 @@ python3 scripts/analyze_opm_workforce_flow.py \
   --output-dir /tmp/peoplelens-opm-202608
 ```
 
+Render the committed [report](report.html) from the expected outputs:
+
+```bash
+python3 scripts/peoplelens.py report \
+  examples/public-data-validation/opm-workforce-flow/expected \
+  --output examples/public-data-validation/opm-workforce-flow/report.html \
+  --title "Federal workforce flow, August 2026" \
+  --force
+```
+
 The source files contain late-reported actions with effective months before August. The reference run therefore excludes 3,718 rows outside the requested effective-month window. The expected aggregate is 18,566 accessions, 10,548 separations, and net personnel-action flow of +8,018. This is not a headcount-growth or turnover measure.
 
 Compare the stable aggregate files in [`expected`](expected). The run manifest is not committed because its generation timestamp and local filenames are execution-specific.

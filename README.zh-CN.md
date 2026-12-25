@@ -144,7 +144,7 @@ python3 scripts/peoplelens.py adapt-greenhouse greenhouse-stage-changes.csv \
 
 转换后的 CSV 仍然是行级招聘数据，可能包含 Application ID、Recruiter 姓名和其他内部字段。应保存在获批的本地位置，只发布聚合结果。
 
-招聘漏斗或员工分析输出目录可以进一步生成一个不依赖外部资源的聚合 HTML 报告：
+招聘漏斗、员工分析或 OPM 员工流动分析的输出目录都可以进一步生成一个不依赖外部资源的聚合 HTML 报告：
 
 ```bash
 python3 scripts/peoplelens.py report /tmp/peoplelens-workforce \

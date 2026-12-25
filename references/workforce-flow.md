@@ -28,6 +28,15 @@ python3 scripts/analyze_opm_workforce_flow.py \
 
 Review `data_quality.csv` before using the results. `outside_period` is expected when a monthly delivery contains late-reported actions from earlier effective months. Category and segment results use a minimum cell size of 5 by default and hide further groups until the hidden ones cannot be recovered by subtracting visible rows from the monthly totals.
 
+Render the output directory as an HTML report with:
+
+```bash
+python3 scripts/peoplelens.py report /tmp/peoplelens-opm-output \
+  --output /tmp/peoplelens-opm.html
+```
+
+The report also hides months with small counts, and further months if a hidden one could be recovered from the period totals. `monthly_flow.csv` itself still lists every month, so do not share that file when it contains small counts. Period totals stay visible.
+
 ## Interpretation
 
 Report the largest action categories and the departments contributing most to flow, but describe drivers as hypotheses. A positive net action flow does not prove workforce growth, and a high quit count does not prove a retention problem without exposure, headcount, workforce mix, and a comparable period.

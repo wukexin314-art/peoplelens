@@ -9,6 +9,8 @@ import html
 import sys
 from pathlib import Path
 
+from analyze_opm_workforce_flow import hide_recoverable_groups
+
 
 def read_csv(path: Path) -> list[dict[str, str]]:
     with path.open(newline="", encoding="utf-8-sig") as handle:
@@ -111,10 +113,15 @@ def quality_panel(directory: Path) -> str:
     errors = sum(int(row.get("count") or 0) for row in rows if row.get("severity") == "error")
     warnings = sum(int(row.get("count") or 0) for row in rows if row.get("severity") == "warning")
     active = [row for row in rows if row.get("count", "0") != "0"]
+    protected = sum(not row.get("count") for row in rows if row.get("severity") in ("error", "warning"))
     if errors:
         status, tone, message = "Action required", "danger", f"{errors} errors and {warnings} warnings"
     elif warnings:
         status, tone, message = "Review advised", "warn", f"{warnings} warnings; no blocking errors"
+    elif protected:
+        status, tone, message = "Review advised", "warn", "Some flagged records exist, but their count is protected"
+    elif active:
+        status, tone, message = "Checks clear", "success", f"{len(rows)} checks completed with no errors or warnings"
     else:
         status, tone, message = "Checks clear", "success", f"{len(rows)} checks completed with no flagged records"
     items = "".join(
@@ -312,6 +319,128 @@ def render_workforce(directory: Path) -> tuple[str, str, str, str]:
     return "Workforce overview", "People analytics", scope, content
 
 
+def protected_months(rows: list[dict[str, str]], minimum: int) -> list[dict[str, str]]:
+    """Hide small monthly counts, plus any month that would let a reader recover them from the period totals."""
+    fields = ("accessions", "separations")
+    groups = []
+    for row in rows:
+        counts = {field: int(row[field]) for field in fields}
+        small = any(0 < count < minimum for count in counts.values())
+        groups.append({**counts, "suppression_reason": "small_cell" if small else ""})
+    hide_recoverable_groups(groups, fields, minimum)
+    return [
+        dict(row, accessions="", separations="", net_action_flow="", suppressed="true") if group["suppression_reason"] else dict(row, suppressed="false")
+        for row, group in zip(rows, groups)
+    ]
+
+
+def flow_bar(name: str, value: str, maximum: int, detail: str = "", color: str = "") -> str:
+    """One labelled bar in the funnel report's row style; a blank value is a protected cell."""
+    width = int(value) / maximum * 100 if value and maximum else 0
+    fill = f";background:var({color})" if color else ""
+    shown = f"{int(value):,}" if value else "Protected"
+    return (
+        f'<article class=stage-row><div class=stage-name><div><strong>{esc(name)}</strong></div></div>'
+        f'<div class=stage-visual><div class=bar-track role=img aria-label="{esc(name)}: {shown}"><span style="width:{width:.1f}%{fill}"></span></div>'
+        f"<div class=stage-meta><span>{shown}</span><span>{esc(detail)}</span></div></div></article>"
+    )
+
+
+def flow_table(first: str, rows: list[dict[str, str]], title: str) -> str:
+    display = [
+        dict(
+            row,
+            accessions=display_value(row["accessions"]) if row["accessions"] else "",
+            separations=display_value(row["separations"]) if row["separations"] else "",
+            net_action_flow=f"{int(row['net_action_flow']):+,}".replace("+0", "0") if row["net_action_flow"] else "",
+        )
+        for row in rows
+    ]
+    return table([first, "accessions", "separations", "net_action_flow", "suppressed"], display, title)
+
+
+def render_opm(directory: Path) -> tuple[str, str, str, str]:
+    months = read_csv(directory / "monthly_flow.csv")
+    categories = optional_csv(directory, "category_summary.csv")
+    segments = optional_csv(directory, "segment_summary.csv")
+    minimum = int(next((row["minimum_cell_size"] for row in categories + segments if row.get("minimum_cell_size")), 5))
+    accessions = sum(int(row["accessions"]) for row in months)
+    separations = sum(int(row["separations"]) for row in months)
+    net = accessions - separations
+    months = protected_months(months, minimum)
+    window = f"{months[0]['effective_month']} to {months[-1]['effective_month']}" if months else "No months in the output"
+    scope = f"Effective months {window} · personnel actions, not headcount"
+
+    def category_card(event: str, title: str) -> str:
+        visible = [row for row in categories if row["event_type"] == event and row["suppressed"] != "true"]
+        if not visible:
+            return card(title, "", "No visible category")
+        top = max(visible, key=lambda row: int(row["action_count"]))
+        return card(title, display_value(top["share_of_event_type"], True), top["category"])
+
+    cards = "".join(
+        [
+            card("Accessions", f"{accessions:,}", "New hires and transfers in", "accent"),
+            card("Separations", f"{separations:,}", "Quits, retirements, transfers out, and other exits", "warm"),
+            card("Net action flow", f"{net:+,}", "Accessions minus separations; not headcount growth"),
+            category_card("accessions", "Top accession type"),
+            category_card("separations", "Top separation type"),
+            card("Protected segments", f"{sum(row['suppressed'] == 'true' for row in segments):,}" if segments else "N/A", f"Of {len(segments):,} groups; minimum cell size {minimum}"),
+        ]
+    )
+
+    recent = months[-6:]
+    peak = max((int(row[field] or 0) for row in recent for field in ("accessions", "separations")), default=0)
+    month_bars = "".join(
+        flow_bar(f"{row['effective_month']} accessions", row["accessions"], peak)
+        + flow_bar(f"{row['effective_month']} separations", row["separations"], peak, color="--coral")
+        for row in recent
+    )
+    if len(months) == 1:
+        monthly_body = month_bars
+    else:
+        monthly_body = month_bars + flow_table("effective_month", months, "Monthly action flow")
+
+    def category_section(event: str, title: str, color: str = "") -> str:
+        rows = [row for row in categories if row["event_type"] == event]
+        largest = max((int(row["action_count"] or 0) for row in rows), default=0)
+        bars = "".join(
+            flow_bar(row["category"], row["action_count"], largest, f"{display_value(row['share_of_event_type'], True)} of {event}" if row["action_count"] else "", color)
+            for row in rows
+        )
+        return section(title, "Category mix", bars or "<p class=quiet>No category output was found.</p>")
+
+    segment_sections = []
+    for name in dict.fromkeys(row["segment"] for row in segments):
+        group = [row for row in segments if row["segment"] == name]
+        visible = sorted(
+            (row for row in group if row["suppressed"] != "true"),
+            key=lambda row: (-int(row["accessions"]) - int(row["separations"]), row["value"]),
+        )
+        hidden = len(group) - len(visible)
+        body = flow_table("value", visible, f"Action flow by {label(name)}") if visible else "<p class=quiet>Every group is protected.</p>"
+        note = f"{hidden:,} of {len(group):,} groups are protected and not listed" if hidden else "Sorted by total actions"
+        segment_sections.append(section(f"Flow by {label(name)}", "Privacy-aware detail", body, note))
+
+    reading = (
+        "<ul class=insight-list>"
+        "<li><span>Net action flow</span><strong>Accessions minus separations, including transfers. It is not headcount growth.</strong></li>"
+        "<li><span>Turnover</span><strong>Not calculated, because these files have no average headcount.</strong></li>"
+        "<li><span>Effective month</span><strong>When the action took effect. Late-reported actions can still be added to recent months.</strong></li></ul>"
+    )
+    direction = "exceeded" if net > 0 else "fell short of" if net < 0 else "matched"
+    size = f" by <b>{abs(net):,}</b> personnel actions" if net else ""
+    content = (
+        f"<div class=decision-strip><span>Decision snapshot</span><p>Accessions {direction} separations{size}. This is net action flow, not headcount growth or turnover.</p></div>"
+        f"<div class=metric-grid>{cards}</div>"
+        + section("Monthly action flow", "Flow", monthly_body or "<p class=quiet>No actions fall in this period.</p>", "Chart shows the latest 6 months" if len(months) > 6 else "")
+        + f'<div class=two-col>{category_section("accessions", "Accession types")}{category_section("separations", "Separation types", "--coral")}</div>'
+        + "".join(segment_sections)
+        + f'<div class=two-col>{section("How to read this", "Interpretation", reading)}{section("Quality gate", "Trust", quality_panel(directory))}</div>'
+    )
+    return "Federal workforce flow", "OPM workforce data", scope, content
+
+
 def render(input_dir: Path, output: Path, title: str | None = None, force: bool = False) -> None:
     if output.exists() and not force:
         raise FileExistsError(f"Output already exists: {output}. Use --force to replace it.")
@@ -319,8 +448,10 @@ def render(input_dir: Path, output: Path, title: str | None = None, force: bool 
         default_title, category, scope, content = render_funnel(input_dir)
     elif (input_dir / "workforce_metrics.csv").is_file():
         default_title, category, scope, content = render_workforce(input_dir)
+    elif (input_dir / "monthly_flow.csv").is_file():
+        default_title, category, scope, content = render_opm(input_dir)
     else:
-        raise ValueError("Input directory must contain funnel_summary.csv or workforce_metrics.csv")
+        raise ValueError("Input directory must contain funnel_summary.csv, workforce_metrics.csv, or monthly_flow.csv")
     report_title = title or default_title
     document = f"""<!doctype html>
 <html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">

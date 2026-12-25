@@ -19,7 +19,7 @@ Turn HR data into an auditable, decision-ready analysis. Preserve the user's bus
 
 Use only the references relevant to the request. For an end-to-end recruiting and workforce report, read all relevant references.
 
-Prefer `scripts/peoplelens.py` as the unified executable entry point. Use its `adapt-greenhouse` command only for Greenhouse Analytics exports based on the Application stage changes subject, and its `report` command to turn aggregate funnel or workforce outputs into a self-contained HTML report.
+Prefer `scripts/peoplelens.py` as the unified executable entry point. Use its `adapt-greenhouse` command only for Greenhouse Analytics exports based on the Application stage changes subject, and its `report` command to turn aggregate funnel, workforce, or OPM outputs into a self-contained HTML report.
 
 The metric catalog is a starting point, not a closed list. When the user requests a metric that is not documented, define it with the same metric contract, confirm or surface material assumptions, and add it to the output metric dictionary. Prefer the user's established policy over a generic formula.
 

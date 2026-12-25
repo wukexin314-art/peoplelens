@@ -1,0 +1,89 @@
+segment,value,accessions,separations,net_action_flow,suppressed,suppression_reason,minimum_cell_size
+department,AFRICAN DEVELOPMENT FOUNDATION,,,,true,small_cell,5
+department,AMERICAN BATTLE MONUMENTS COMMISSION,,,,true,small_cell,5
+department,ARMED FORCES RETIREMENT HOME,,,,true,small_cell,5
+department,CIVIL RIGHTS COLD CASE REVIEW BOARD (CRCCRB),,,,true,small_cell,5
+department,COMMISSION OF FINE ARTS,,,,true,small_cell,5
+department,COMMISSION ON CIVIL RIGHTS,,,,true,small_cell,5
+department,COMMODITY FUTURES TRADING COMMISSION,,,,true,small_cell,5
+department,CONSUMER PRODUCT SAFETY COMMISSION,,,,true,small_cell,5
+department,CORPORATION FOR NATIONAL AND COMMUNITY SERVICE,,,,true,small_cell,5
+department,COUNCIL OF ECONOMIC ADVISERS,,,,true,small_cell,5
+department,COURT SERVICES AND OFFENDER SUPERVISION AGENCY FOR THE DISTRICT OF COLUMBIA,5,5,0,false,,5
+department,DEFENSE NUCLEAR FACILITIES SAFETY BOARD,,,,true,small_cell,5
+department,DEPARTMENT OF AGRICULTURE,424,829,-405,false,,5
+department,DEPARTMENT OF COMMERCE,579,436,143,false,,5
+department,DEPARTMENT OF DEFENSE,4657,614,4043,false,,5
+department,DEPARTMENT OF EDUCATION,30,10,20,false,,5
+department,DEPARTMENT OF ENERGY,111,84,27,false,,5
+department,DEPARTMENT OF HEALTH AND HUMAN SERVICES,463,530,-67,false,,5
+department,DEPARTMENT OF HOMELAND SECURITY,2100,1375,725,false,,5
+department,DEPARTMENT OF HOUSING AND URBAN DEVELOPMENT,23,30,-7,false,,5
+department,DEPARTMENT OF JUSTICE,1218,811,407,false,,5
+department,DEPARTMENT OF LABOR,152,62,90,false,,5
+department,DEPARTMENT OF STATE,48,99,-51,false,,5
+department,DEPARTMENT OF THE INTERIOR,377,613,-236,false,,5
+department,DEPARTMENT OF THE TREASURY,701,609,92,false,,5
+department,DEPARTMENT OF TRANSPORTATION,291,363,-72,false,,5
+department,DEPARTMENT OF VETERANS AFFAIRS,4775,3210,1565,false,,5
+department,DEVELOPMENT FINANCE CORPORATION,10,5,5,false,,5
+department,ENVIRONMENTAL PROTECTION AGENCY,15,72,-57,false,,5
+department,EQUAL EMPLOYMENT OPPORTUNITY COMMISSION,8,17,-9,false,,5
+department,EXPORT-IMPORT BANK OF THE UNITED STATES,7,7,0,false,,5
+department,FARM CREDIT ADMINISTRATION,,,,true,small_cell,5
+department,FEDERAL COMMUNICATIONS COMMISSION,16,7,9,false,,5
+department,FEDERAL DEPOSIT INSURANCE CORPORATION,17,44,-27,false,,5
+department,FEDERAL HOUSING FINANCE AGENCY,,,,true,small_cell,5
+department,FEDERAL LABOR RELATIONS AUTHORITY,,,,true,small_cell,5
+department,FEDERAL MARITIME COMMISSION,,,,true,small_cell,5
+department,FEDERAL MEDIATION AND CONCILIATION SERVICE,,,,true,small_cell,5
+department,FEDERAL MINE SAFETY AND HEALTH REVIEW COMMISSION,,,,true,small_cell,5
+department,FEDERAL PERMITTING IMPROVEMENT STEERING COUNCIL,,,,true,small_cell,5
+department,FEDERAL RESERVE SYSTEM,,,,true,small_cell,5
+department,FEDERAL RETIREMENT THRIFT INVESTMENT BOARD,,,,true,small_cell,5
+department,FEDERAL TRADE COMMISSION,12,11,1,false,,5
+department,GENERAL SERVICES ADMINISTRATION,50,42,8,false,,5
+department,GOVERNMENT PUBLISHING OFFICE,,,,true,small_cell,5
+department,INTER-AMERICAN FOUNDATION,,,,true,small_cell,5
+department,"INTERNATIONAL BOUNDARY AND WATER COMMISSION, U.S. SECTION",,,,true,small_cell,5
+department,INTERNATIONAL BOUNDARY COMMISSION:  UNITED STATES AND CANADA,,,,true,small_cell,5
+department,JUDICIAL BRANCH,7,8,-1,false,,5
+department,MEDICAID AND CHIP PAYMENT AND ACCESS COMMISSION,,,,true,small_cell,5
+department,MERIT SYSTEMS PROTECTION BOARD,,,,true,small_cell,5
+department,MILLENNIUM CHALLENGE CORPORATION,,,,true,small_cell,5
+department,MORRIS K. UDALL AND STEWART L. UDALL FOUNDATION,,,,true,small_cell,5
+department,NATIONAL AERONAUTICS AND SPACE ADMINISTRATION,1580,64,1516,false,,5
+department,NATIONAL ARCHIVES AND RECORDS ADMINISTRATION,19,18,1,false,,5
+department,NATIONAL CAPITAL PLANNING COMMISSION,,,,true,small_cell,5
+department,NATIONAL CREDIT UNION ADMINISTRATION,,,,true,small_cell,5
+department,NATIONAL FOUNDATION ON THE ARTS AND THE HUMANITIES,,,,true,small_cell,5
+department,NATIONAL LABOR RELATIONS BOARD,53,7,46,false,,5
+department,NATIONAL SCIENCE FOUNDATION,,,,true,small_cell,5
+department,NATIONAL SECURITY COUNCIL,,,,true,small_cell,5
+department,NATIONAL TRANSPORTATION SAFETY BOARD,,,,true,small_cell,5
+department,NUCLEAR REGULATORY COMMISSION,,,,true,small_cell,5
+department,OFFICE OF ADMINISTRATION,,,,true,small_cell,5
+department,OFFICE OF GOVERNMENT ETHICS,,,,true,small_cell,5
+department,OFFICE OF MANAGEMENT AND BUDGET,,,,true,small_cell,5
+department,OFFICE OF NATIONAL DRUG CONTROL POLICY,,,,true,small_cell,5
+department,OFFICE OF PERSONNEL MANAGEMENT,44,17,27,false,,5
+department,OFFICE OF SPECIAL COUNSEL,,,,true,small_cell,5
+department,OFFICE OF THE CYBER DIRECTOR,,,,true,small_cell,5
+department,OFFICE OF THE U.S. TRADE REPRESENTATIVE,,,,true,small_cell,5
+department,PEACE CORPS,,,,true,small_cell,5
+department,PENSION BENEFIT GUARANTY CORPORATION,,,,true,small_cell,5
+department,PRESIDIO TRUST,,,,true,small_cell,5
+department,PRIVACY AND CIVIL LIBERTIES OVERSIGHT BOARD,,,,true,small_cell,5
+department,RAILROAD RETIREMENT BOARD,10,5,5,false,,5
+department,SECURITIES AND EXCHANGE COMMISSION,18,16,2,false,,5
+department,SELECTIVE SERVICE SYSTEM,,,,true,small_cell,5
+department,SMALL BUSINESS ADMINISTRATION,46,67,-21,false,,5
+department,SMITHSONIAN INSTITUTION,18,33,-15,false,,5
+department,SOCIAL SECURITY ADMINISTRATION,557,276,281,false,,5
+department,SURFACE TRANSPORTATION BOARD,,,,true,small_cell,5
+department,TRADE AND DEVELOPMENT AGENCY,,,,true,small_cell,5
+department,U.S. AGENCY FOR INTERNATIONAL DEVELOPMENT,,,,true,small_cell,5
+department,U.S. HOLOCAUST MEMORIAL MUSEUM,,,,true,small_cell,5
+department,U.S. INTERAGENCY COUNCIL ON HOMELESSNESS,,,,true,small_cell,5
+department,U.S. INTERNATIONAL TRADE COMMISSION,11,8,3,false,,5
+department,UNITED STATES-CHINA ECONOMIC AND SECURITY REVIEW COMMISSION,,,,true,small_cell,5
